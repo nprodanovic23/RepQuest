@@ -1,0 +1,11 @@
+{
+  "name": "repquest",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-09-01",
+  "workers_dev": true,
+  "assets": { "directory": "./public" },
+  // The database is created for you the first time you deploy.
+  "d1_databases": [{ "binding": "DB", "database_name": "repquest" }],
+  // Checks every 15 minutes whether someone is due a reminder.
+  "triggers": { "crons": ["*/15 * * * *"] }
+}

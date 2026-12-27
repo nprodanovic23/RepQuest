@@ -1,0 +1,10 @@
+{
+  "name": "repquest",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "start": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": { "wrangler": "^4.177.0" }
+}

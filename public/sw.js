@@ -1,6 +1,6 @@
 // Runs in the background: shows notifications and opens the app without internet.
-const CACHE = "repquest-13";
-const FILES = ["/", "/app.js", "/rules.js", "/art.js", "/theme.js", "/style.css"];
+const CACHE = "repquest-20";
+const FILES = ["/", "/app.js", "/rules.js", "/units.js", "/art.js", "/flames.js", "/people.js", "/timers.js", "/secret.js", "/theme.js", "/style.css"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
@@ -19,10 +19,11 @@ self.addEventListener("fetch", (e) => {
 });
 self.addEventListener("push", (e) => {
   const m = e.data ? e.data.json() : { title: "RepQuest" };
-  e.waitUntil(self.registration.showNotification(m.title, { body: m.body, tag: m.tag, renotify: !!m.tag, data: m.url || "/", icon: "/icons/192.png", badge: "/icons/badge.png" }));
+  e.waitUntil(self.registration.showNotification(m.title, { body: m.body, tag: m.tag, renotify: !!m.tag, data: m.url || "/", ...(m.snooze && { actions: [{ action: "snooze", title: "In an hour" }] }), icon: "/icons/192.png", badge: "/icons/badge.png" }));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
+  if (e.action === "snooze") return e.waitUntil(fetch("/api/snooze", { method: "POST", body: "{}", headers: { "Content-Type": "application/json" } }).catch(() => {}));
   const url = e.notification.data || "/";
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((all) => {
     if (!all[0]) return self.clients.openWindow(url);

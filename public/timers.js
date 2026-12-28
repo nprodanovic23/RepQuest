@@ -13,6 +13,8 @@ async function open(html, color) {
   if (!awake) awake = await navigator.wakeLock?.request("screen").catch(() => null) ?? null; // the screen stays on while this is open
   if (!full.open) { awake?.release?.().catch(() => {}); awake = null; }
 }
+// Phones let the screen sleep again after switching to another app, so ask once more on the way back.
+document.addEventListener("visibilitychange", async () => { if (!document.hidden && full.open) awake = await navigator.wakeLock?.request("screen").catch(() => null) ?? null; });
 export const isFull = () => full.open;
 const pad = (n) => String(n).padStart(2, "0");
 export const clock = (ms) => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600); return `${h ? `${h}:${pad(Math.floor(s / 60) % 60)}` : Math.floor(s / 60)}:${pad(s % 60)}`; };

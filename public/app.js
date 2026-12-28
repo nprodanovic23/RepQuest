@@ -47,11 +47,17 @@ async function attempt(button, work) {
   if (button) button.disabled = true;
   try { await work(); return true; } catch (e) { toast(e.message); return false; } finally { if (button) button.disabled = false; }
 }
+let sentNr = 0, shownNr = 0;
 async function refresh() {
   await arranging; // otherwise an old order could come back while a new one is being saved
-  const fresh = await api("state");
+  const nr = ++sentNr, fresh = await api("state");
   if (fresh.token) { keep(fresh.token); delete fresh.token; } // this phone had lost its login and the cookie brought it back
-  state = fresh;
+  if (nr < shownNr) return; // a slow answer from before something newer, which would bring back old numbers
+  shownNr = nr; state = fresh;
+  if (store.get("who") !== state.me.code) { // another account on this phone: what was kept for the last one goes by numbers that mean something else now
+    try { for (const k of Object.keys(localStorage)) if (/^(pub\d+|dials|skipChar|bragged)$/.test(k)) store.set(k, null); } catch { /* private mode */ }
+    store.set("who", state.me.code);
+  }
   const hello = state.hello; delete state.hello;
   store.set("state7", JSON.stringify(state));
   render();
@@ -500,7 +506,7 @@ const canBet = (c) => !!c.daily && !!playRules(c).bets && !c.rest && othersIn(c)
 const race = (c, ids) => ids.map((id) => c.people.find((p) => p.id === id)).filter(Boolean).sort((a, b) => b.amount - a.amount);
 function betCard(c, b) {
   const who = person(b.by), me = mineIn(c), poor = tokenRules(c).on && me.tokens < b.stake;
-  return `<div class="card" ${accent(c)}><div class="row">${avatar(who)}<div class="grow"><h2>${esc(who.name)} started a bet</h2><p class="soft">Most ${esc(c.unit)} in ${esc(c.title)} today wins</p></div></div>
+  return `<div class="card" ${accent(c)}><div class="row">${who ? avatar(who) : `<span class="mark" aria-hidden="true">${glyph("swords")}</span>`}<div class="grow"><h2>${esc(nameOf(b.by))} started a bet</h2><p class="soft">Most ${esc(c.unit)} in ${esc(c.title)} today wins</p></div></div>
     ${b.stake ? `<div class="pot">${coin}<span class="num">${b.stake}</span><span class="soft small">to join, winner takes it all.<br>You have ${me.tokens}.</span></div>` : `<p class="soft">No tokens, just bragging rights.</p>`}
     <p class="note small">In so far: ${race(c, b.in).map((p) => `${esc(nameOf(p.id))} with ${show(p.amount)}`).join(", ")}. You have ${show(me.amount)}. Join until ${untilText(b)}.</p>
     <div class="pair"><button class="plain" data-do="bet-no" data-id="${b.id}" data-key="bno-${b.id}">Not today</button><button class="main" data-do="bet-yes" data-id="${b.id}" data-key="byes-${b.id}" ${poor ? "disabled" : ""}>I'm in</button></div></div>`;
@@ -684,7 +690,7 @@ function setupCard() {
       <div class="pair"><button class="plain" data-do="skip-push">Not now</button><button class="main" data-do="push-on">Turn on</button></div></div>`;
   return "";
 }
-const isIphone = () => /iPhone|iPad/.test(navigator.userAgent);
+const isIphone = () => /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); // iPads say they're a Mac
 
 // ---- Ranks: XP, or how much was done in one challenge ----
 const purse = (id) => board.tokens.filter((t) => t.user === id && t.challenge === only).reduce((n, t) => n + t.n, 0);
@@ -1040,7 +1046,7 @@ function permsSheet(c) {
     if (e.target.name === "setup") for (const [k, x] of Object.entries(SETUPS[v("setup")][1])) f.elements[k].value = x;
     p = Object.fromEntries([...Object.keys(PERMS), "vote", "find"].map((k) => [k, v(k)]));
     for (const r of $$("[name=setup]", f)) r.checked = r.value === setupOf(p);
-    const now = p; last = last.then(() => api("challenge/perms", { id: c.id, perms: now })).then(() => toast("Saved")).catch((err) => toast(err.message));
+    const now = p; last = last.then(() => api("challenge/perms", { id: c.id, perms: now })).then(() => { for (const x of [c, findC(c.id)]) if (x) x.perms = JSON.stringify(now); toast("Saved"); }).catch((err) => toast(err.message));
   };
 }
 
@@ -1255,7 +1261,7 @@ function details(c) {
   wire0(f);
   f.addEventListener("change", () => { if (!f.reportValidity()) return; const d = new FormData(f); const on = (k) => (f.elements[k] ? !!d.get(k) : p[k]);
     const body = { friend: on("friend"), play: on("play"), week: on("week"), streak: on("streak"), remind: d.get("remind") === "own" ? d.get("at") : d.get("remind") };
-    attempt(null, async () => { await api("challenge/notify", { id: c.id, ...body }); toast("Saved"); }); });
+    attempt(null, async () => { await api("challenge/notify", { id: c.id, ...body }); for (const x of [c, findC(c.id)]) if (x) x.pref = body; toast("Saved"); }); });
 }
 // A small form that only needs its fields shown and hidden.
 function wire0(f) {
@@ -1281,7 +1287,7 @@ function editSheet(c) {
 const stepFor = (goal) => [0.05, 0.1, 0.25, 0.5, 1, 5, 10, 50, 100, 500, 1000].find((s) => goal / s <= 130) ?? 1000;
 function logSheet(c) {
   const me = mineIn(c), goal = me.goal, whole = isWhole(c.unit, goal), tick = Math.max(stepFor(goal), whole ? 1 : 0);
-  let raw = me.amount, value = me.amount, angle = null;
+  const day = state.today; let raw = me.amount, value = me.amount, angle = null;
   const jump = [5, 10, 25, 50, 100, 250, 500, 1000, 2500].findLast((s) => s <= goal / 4 && s > tick);
   const debt = me.owed ?? [], all = Math.round((goal + debt.reduce((n, o) => n + o.amount, 0)) * 100) / 100;
   openSheet(`<div class="stack">${heading(nameToday(c))}<div class="wheel" role="slider" tabindex="0" aria-label="${c.unit} done today" aria-valuemin="0" aria-valuemax="${goal * 3}">
@@ -1325,7 +1331,7 @@ function logSheet(c) {
     if (by) { e.preventDefault(); set(value + by); }
   };
   for (const b of $$("[data-nudge]", sheet)) b.onclick = () => (b.dataset.nudge === "goal" ? set(Math.max(goal, value), false) : b.dataset.nudge === "all" ? set(Math.max(all, value), false) : set(value + Number(b.dataset.nudge), false));
-  $("[data-save]", sheet).onclick = (e) => saveAmount(c, value, e.currentTarget);
+  $("[data-save]", sheet).onclick = (e) => saveAmount(c, value, e.currentTarget, day);
   draw(); wheel.focus({ preventScroll: true });
 }
 const xpLine = (res) => [...(res.xp ? [`<div class="earned"><b>Quest of the day${res.boost > 1 ? `, ${show(res.boost)}× streak` : ""}</b><span class="xp">+${res.xp} XP</span></div>`] : []), ...(res.achievements ?? []).map((a) => `<div class="earned"><b>${glyph(a.icon)} ${a.name}</b><span class="xp">+${a.xp} XP</span></div>`)].join("");
@@ -1334,11 +1340,12 @@ function timeIt(c) {
   const me = mineIn(c), sec = timed(c.unit) || 1, at = { title: nameToday(c), color: tint(c), unit: c.unit, save: (n) => saveAmount(findC(c.id) ?? c, Math.round((mineIn(findC(c.id) ?? c).amount + n) * 100) / 100) };
   if (canTime(c)[0] === "timer") stopwatch({ ...at, goal: me.goal * sec, done: me.amount * sec, per: sec }); else counter({ ...at, goal: Math.max(1, Math.ceil(me.goal)), done: me.amount });
 }
-async function saveAmount(c, amount, button) {
+// day: the day the amount belongs to. A dial left open overnight still shows yesterday's number, so it's never saved as today's.
+async function saveAmount(c, amount, button, day = state.today) {
   const before = mineIn(c).done;
   return attempt(button, async () => {
     const was = level(state.me.xp).n, me = mineIn(c), then = mineIn(c.was ?? c), all = (p) => p.goal + (p.owed ?? []).reduce((n, o) => n + o.amount, 0);
-    const real = original(c, amount, [[me.goal, then.goal], [me.amount, then.amount], [all(me), all(then)]]), res = await api("log", { id: c.id, amount: real, day: state.today }), done = amount >= me.goal - 0.0051;
+    const real = original(c, amount, [[me.goal, then.goal], [me.amount, then.amount], [all(me), all(then)]]), res = await api("log", { id: c.id, amount: real, day }).catch(async (e) => { if (e.status === 409) { await refresh().catch(() => {}); if (!isFull()) sheet.close(); } throw e; }), done = amount >= me.goal - 0.0051;
     await refresh().catch(() => {});
     refreshBoard().catch(() => {}); profiles.delete(state.me.id); if (tab === "profile") loadProfile(state.me.id).then(render).catch(() => {});
     const now = level(state.me.xp), up = now.n > was ? now : null;
@@ -1496,6 +1503,7 @@ function chat(f) {
     if (!talk.length) html += loaded ? `<div class="hello">${avatar(f, "mid", false)}<p><b>Say hi to ${esc(f.name)}</b></p><p class="soft small">${touchy() ? "Hold a message to react, swipe it to the right to reply." : "Point at a message to react or reply."} *Stars* make it bold.</p></div>` : `<p class="soft center">Loading…</p>`;
     if (html !== drawn) { const top = log.scrollTop; log.innerHTML = drawn = html; log.scrollTop = top; }
     const last = talk.at(-1); quick.hidden = !loaded || !!field.value || !!answering || !!last?.mine;
+    if (answering && !by.has(answering)) answering = 0; // it was deleted in the meantime
     const to = answering && by.get(answering); reply.hidden = !to; if (to) reply.innerHTML = `<span class="grow"><b>${whose(to)}</b> ${esc(short(to))}</span><button type="button" class="icon" data-stop aria-label="Don't reply">${icon.close}</button>`;
   };
   const down = () => { log.scrollTop = log.scrollHeight; };
@@ -2110,7 +2118,7 @@ async function enter() {
   }
 }
 // An app left open keeps running old code, so look for a new version now and then and reload when nothing is in use.
-const versionOf = () => Promise.all(["/app.js", "/art.js", "/flames.js", "/people.js", "/timers.js", "/rules.js", "/secret.js", "/style.css"].map((f) => fetch(f, { method: "HEAD", cache: "no-store" }).then((r) => (r.ok && r.headers.get("ETag")) || Promise.reject()))).then(String).catch(() => null);
+const versionOf = () => Promise.all(["/app.js", "/art.js", "/flames.js", "/people.js", "/timers.js", "/rules.js", "/units.js", "/secret.js", "/theme.js", "/style.css"].map((f) => fetch(f, { method: "HEAD", cache: "no-store" }).then((r) => (r.ok && r.headers.get("ETag")) || Promise.reject()))).then(String).catch(() => null);
 let running = null, looked = Date.now(), newer = false;
 versionOf().then((v) => { running = v; });
 async function lookForUpdate() {

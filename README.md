@@ -1,8 +1,28 @@
-# RepQuest: how to put it online
+<p align="center"><img src="public/icons/logo.svg" width="96" alt="RepQuest logo"></p>
+
+# RepQuest
+
+A workout challenge app for you and your friends. Set a goal, log it every day, keep your flame alive and see who does the most.
+
+It runs in the browser on Android, iPhone and computers, installs to the home screen like any other app, and is made to fit Cloudflare's free plan.
+
+## What it does
+
+- **Challenges:** one exercise with a goal that can rise over time, or a different surprise exercise every day. You pick the rest days, the length and who joins.
+- **Logging:** turn the dial, type a number, use the stopwatch or count by tapping. Missed days can be made up if the challenge allows it.
+- **Streaks and levels:** every challenge has its own flame. XP, levels and achievements unlock new looks for your card, character and dials.
+- **Competition:** rankings, weekly head-to-heads, group bets, bragging, sabotage, and a dunce cap for whoever messes up. Each challenge decides which of these it uses.
+- **Tokens:** earn them by reaching goals and spend them on lighter days, skipped days, protection and flames. They can be switched off.
+- **Days off:** take a break alone or together with your streak frozen. Each challenge sets the limits and who has to agree.
+- **Friends and chat:** private one-to-one chats that are locked on your phone, with replies and reactions.
+- **Your units:** everyone sees metric or imperial and a 24 or 12-hour clock, whichever they picked, even in the same challenge.
+- **Notifications:** reminders, streak warnings, friends finishing, bets and requests, each of which can be turned off.
+
+## Put it online
 
 Only one of you does this, once. You need a free GitHub account and a free Cloudflare account.
 
-1. Unzip `RepQuest.zip` and open the folder until you see `package.json`, `wrangler.jsonc`, `src` and `public`.
+1. Download this project (**Code > Download ZIP**), unzip it and open the folder until you see `package.json`, `wrangler.jsonc`, `src` and `public`.
 2. On GitHub, open your repository and choose **Add file > Upload files** (or "uploading an existing file" if it is empty).
 3. Select everything in the folder (Ctrl+A), drag it onto the page, wait for the files to load, and click **Commit changes**.
 4. In Cloudflare, create an app from that repository. Name it `repquest`, leave the build command empty,
@@ -13,14 +33,13 @@ Only one of you does this, once. You need a free GitHub account and a free Cloud
 ## Updating from an earlier version
 
 The database upgrades itself the first time someone opens the new version.
-**Coming from a version before XP and levels, everyone starts from zero, once:** logged workouts, streaks, tokens, achievements,
-weekly results and chats are deleted for good. Accounts, friends and challenges are kept.
+**Coming from beta1.0 or older, the app starts empty, once:** every account, friend, challenge, workout and chat is deleted.
+Everyone creates a new account. Later updates keep everything.
 
 1. On GitHub, open your repository and choose **Add file > Upload files**.
 2. Open this folder, press Ctrl+A, drag everything onto the page and click **Commit changes**.
    If you see folders called `node_modules` or `.wrangler`, leave them out.
 3. Wait a minute or two, then close RepQuest on your phone and open it again.
-4. Open a chat and enter your password once, so your messages can be locked. Ask your friends to do the same.
 
 If something looks wrong, Cloudflare can restore the database to any moment of the last 7 days (D1 > repquest > Time Travel).
 
@@ -34,7 +53,6 @@ If something looks wrong, Cloudflare can restore the database to any moment of t
 5. When you make a challenge, pick which friends to ask, or Everyone. They join once they tap **I'm in**. For anyone else, open the dots on the card, tap **Invite people** and share a link. You choose whether they get in at once or need a yes, and under **Permissions** you choose who else may invite, change or remove.
 6. Tap the pin on a card to keep it on top, or drag a card by the three lines in its corner to move it.
 7. The dots on a card have its notifications, suggesting a change, and ending it. Ended challenges wait under **Old quests** on your profile.
-
 8. **Take a break** is under the same dots: just for you while the others keep going, or for everyone. Whoever makes the challenge picks if days off are allowed, who has to agree and how close together they can be.
 9. In a chat, hold a message to react, swipe it to the right to reply, or tap it twice for a heart. On a computer, point at it.
 10. Units (metric or imperial) and the clock (24 or 12 hours) are under **⋮ > Settings**, and so is the tour from the first login.
@@ -49,9 +67,20 @@ If something looks wrong, Cloudflare can restore the database to any moment of t
 If notifications arrive late on Android, set Chrome's battery use to "Unrestricted".
 iPhones don't let web apps vibrate, so they get the confetti without the buzz.
 
+## Try it on your computer
+
+You need [Node.js](https://nodejs.org). This uses its own empty database, so nothing you do here touches the real app.
+
+```
+npm install
+npm start
+```
+
+Then open the address it shows, usually `http://localhost:8787`.
+
 ## Changing the app later
 
-Change a file on GitHub and Cloudflare publishes the new version by itself.
+Change a file on GitHub and Cloudflare publishes the new version by itself. It's plain JavaScript with no build step, on Cloudflare Workers with a D1 database.
 
 - `public/rules.js` has token prices, XP, levels, what each level unlocks, achievements, flame prices, permissions, units, breaks, sabotage and the surprise exercises.
 - `public/units.js` shows every challenge in metric or imperial, whichever each person picked.

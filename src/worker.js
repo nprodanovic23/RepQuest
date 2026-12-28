@@ -4,7 +4,7 @@ import {
   adjust, payable, owed, expired, effort, boost, level, tokenRules, playRules, cleanTokens, cleanPlay, priceOf, payFor, cleanBonus, bonusOn, bonusRules, cleanBonusWhen, NONE, breakRules, cleanBreaks, allPauses, forUser, nextPause, breaksLeft, pauseOn, run, challengeRun, bestRun,
 } from "../public/rules.js";
 
-const SCHEMA = "12"; // raise this when TABLES or COLUMNS change
+const SCHEMA = "13"; // raise this when TABLES or COLUMNS change
 
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS config (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
@@ -119,30 +119,12 @@ async function setup(env) {
     }
     await env.DB.batch([`CREATE UNIQUE INDEX IF NOT EXISTS users_login ON users (login) WHERE login != ''`, `CREATE UNIQUE INDEX IF NOT EXISTS challenges_link ON challenges (link) WHERE link != ''`,
       `CREATE INDEX IF NOT EXISTS challenges_asked ON challenges (id) WHERE asked != ''`].map((q) => env.DB.prepare(q)));
-    // Test accounts from before passwords have no login, so nobody can get into them. This clears them out, once.
-    const gone = `(SELECT id FROM users WHERE login = '')`;
-    await env.DB.batch([
-      ...["subs", "sessions", "progress", "photos", "ledger"].map((t) => `DELETE FROM ${t} WHERE user IN ${gone}`),
-      `DELETE FROM friends WHERE a IN ${gone} OR b IN ${gone}`, `DELETE FROM messages WHERE a IN ${gone} OR b IN ${gone}`,
-      `DELETE FROM perks WHERE user IN ${gone} OR who IN ${gone}`,
-      `UPDATE weeks SET winner = CASE WHEN winner IN ${gone} THEN 0 ELSE winner END, loser = CASE WHEN loser IN ${gone} THEN 0 ELSE loser END`,
-      `UPDATE challenges SET owner = 0, removed = 1, title = 'Old challenge', stake = '', members = '' WHERE owner IN ${gone}`,
-      `DELETE FROM users WHERE login = ''`,
-    ].map((q) => env.DB.prepare(q)));
     await env.DB.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS users_nick ON users (nick_key) WHERE nick_key != ''`).run();
-    // Version 7 starts everyone from zero: new tokens, XP and achievements, and encrypted chats. The version is raised in the
-    // same step, so this can only ever happen once.
-    const old = `(SELECT CAST(v AS INTEGER) FROM config WHERE k = 'schema') < 7`;
+    // Version 13 starts with an empty app: every account and everything in it is deleted. Only the keys for notifications stay.
+    // The version is raised in the same step, so this can only ever happen once.
+    const names = TABLES.map((t) => /^CREATE TABLE IF NOT EXISTS (\w+)/.exec(t)?.[1]).filter((t) => t && t !== "config");
     await env.DB.batch([
-      ...["progress", "ledger", "perks", "weeks", "messages"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE ${old}`)),
-      env.DB.prepare(`UPDATE friends SET seen = 0 WHERE ${old}`),
-      // Before version 9, an empty list meant every friend of the owner. Now everyone is written down, with a row in joins.
-      env.DB.prepare(`UPDATE challenges SET members = COALESCE((SELECT ',' || group_concat(b) || ',' FROM friends WHERE a = challenges.owner), ',') WHERE members = '' AND removed = 0`),
-      env.DB.prepare(`UPDATE challenges SET members = replace(members, ',,', ',') WHERE members LIKE ',,%'`),
-      env.DB.prepare(`UPDATE challenges SET asked = '' WHERE asked = ','`),
-      env.DB.prepare(`INSERT OR IGNORE INTO joins SELECT c.id, u.id, c.day FROM challenges c JOIN users u ON c.members LIKE '%,' || u.id || ',%' WHERE c.removed = 0`),
-      // The last call used to be at 8 pm. Whoever never changed it moves to 11 pm.
-      env.DB.prepare(`UPDATE users SET streak_at = '23:00' WHERE streak_at = '20:00' AND (SELECT CAST(v AS INTEGER) FROM config WHERE k = 'schema') < 10`),
+      ...names.map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE (SELECT CAST(v AS INTEGER) FROM config WHERE k = 'schema') < 13`)),
       env.DB.prepare(`INSERT OR REPLACE INTO config VALUES ('schema', ?)`).bind(SCHEMA),
     ]);
   }
@@ -191,6 +173,7 @@ const VISIBLE = `removed = 0 AND ended = '' AND (day = ?2 OR (daily = 1 AND day 
 const invited = (c, id) => c.owner === id || c.members.includes(`,${id},`);
 const MOST = 50; // people in one challenge
 const HEADS = `(LENGTH(members) - LENGTH(REPLACE(members, ',', '')))`; // members has one comma more than people, which makes room for the owner
+const INSIDE = (who) => `c.members LIKE '%,' || CAST(${who} AS INTEGER) || ',%'`;
 const HAS = (list) => `${list} LIKE '%,' || CAST(?1 AS INTEGER) || ',%'`;
 const NAME = `CASE WHEN u.nick != '' THEN u.nick ELSE u.name END`;
 const BALANCE = `(SELECT COALESCE(SUM(amount), 0) FROM ledger WHERE user = ?1 AND challenge = ?2)`;
@@ -255,8 +238,12 @@ async function takeOut(env, c, id, today, block = false) {
     env.DB.prepare(`DELETE FROM joins WHERE challenge = ? AND user = ?`).bind(c.id, id),
   ]);
   const { results: open } = await env.DB.prepare(`SELECT * FROM edits WHERE ${OPEN} AND challenge = ?`).bind(c.id).all();
+  await settleOpen(env, open, () => id, today);
+}
+// Once someone is out, what they asked for is off, and the other votes are counted again without them. gone: who left the challenge of a request.
+async function settleOpen(env, open, gone, today) {
   for (const e of open) {
-    if (e.by === id) await env.DB.prepare(`UPDATE edits SET status = 'gone' WHERE id = ?`).bind(e.id).run();
+    if (e.by === gone(e)) await env.DB.prepare(`UPDATE edits SET status = 'gone' WHERE id = ?`).bind(e.id).run();
     else await (e.kind ? settleBreak : settleEdit)(env, e, today);
   }
 }
@@ -661,7 +648,7 @@ const actions = {
     if (!waits) throw new Oops("Someone already answered this one.", 404);
     if (!body.accept) { await env.DB.prepare(`DELETE FROM waits WHERE challenge = ? AND user = ?`).bind(c.id, id).run(); return; }
     if (!(await addMember(env, c, id, today, c.link_max))) throw new Oops("This challenge is full.");
-    later(notify(env, [id], "n_invite", { title: `You're in ${c.title} 💪`, body: `${me.name} let you in. Your first day is today.`, tag: `join-${c.id}-${id}` }));
+    later(notify(env, [id], "n_invite", { title: `You're in ${c.title} 💪`, body: `${me.name} let you in. Your first day is ${c.day > today ? "tomorrow" : "today"}.`, tag: `join-${c.id}-${id}` }));
     if (c.owner !== me.id) later(env.DB.prepare(`SELECT ${NAME} name FROM users u WHERE u.id = ?`).bind(id).first("name").then((name) => notify(env, [c.owner], "n_invite", { title: `${name} is in 💪`, body: `${me.name} let them into ${c.title}.`, tag: `join-${c.id}-${id}` })));
   },
 
@@ -1197,7 +1184,7 @@ const actions = {
   async friend({ env, me, today, body, later }) {
     const typed = String(body.code ?? "").trim(), id = Number(body.id) || 0;
     // Someone from a shared challenge can be asked without knowing their code.
-    const other = id && (await together(env, me.id, id)) ? await env.DB.prepare(`SELECT u.id, ${NAME} name FROM users u WHERE u.id = ?`).bind(id).first() : await env.DB.prepare(`SELECT u.id, ${NAME} name FROM users u WHERE u.code = ?1 OR (u.nick_key != '' AND u.nick_key = ?2) ORDER BY u.nick_key = ?2 DESC LIMIT 1`).bind(clean(typed), nickKey(typed.replace(/^@/, ""))).first();
+    const other = id && (await together(env, me.id, id)) ? await env.DB.prepare(`SELECT u.id, ${NAME} name FROM users u WHERE u.id = ?`).bind(id).first() : await env.DB.prepare(`SELECT u.id, ${NAME} name FROM users u WHERE u.code = ?1 OR (u.nick_key != '' AND u.nick_key = ?2) ORDER BY u.code = ?1 DESC LIMIT 1`).bind(clean(typed), nickKey(typed.replace(/^@/, ""))).first();
     if (!other) throw new Oops("Nobody has that code or nickname. Check it and try again.", 404);
     if (other.id === me.id) throw new Oops("That's you. Send your code to a friend instead.");
     if (await isFriend(env, me.id, other.id)) throw new Oops(`You and ${other.name} are already friends.`);
@@ -1221,11 +1208,13 @@ const actions = {
     await env.DB.prepare(`DELETE FROM requests WHERE a = ? AND b = ?`).bind(me.id, Number(body.id) || 0).run();
   },
 
-  async "friend/remove"({ env, me, body }) {
+  async "friend/remove"({ env, me, today, body }) {
     const id = Number(body.id) || 0, out = (owner, who) => env.DB.prepare(`UPDATE challenges SET members = replace(members, ?2, ','), admins = replace(admins, ?2, ','), asked = CASE WHEN replace(asked, ?2, ',') = ',' THEN '' ELSE replace(asked, ?2, ',') END WHERE owner = ?1`).bind(owner, `,${who},`);
+    const { results: open } = await env.DB.prepare(`SELECT e.*, c.owner FROM edits e JOIN challenges c ON c.id = e.challenge WHERE e.${OPEN.replace("at >", "e.at >")} AND ((c.owner = ?1 AND ${INSIDE("?2")}) OR (c.owner = ?2 AND ${INSIDE("?1")}))`).bind(me.id, id).all();
     // Each also leaves the other's challenges. Someone else's challenge that both are in goes on.
     await env.DB.batch([env.DB.prepare(`DELETE FROM friends WHERE (a = ?1 AND b = ?2) OR (a = ?2 AND b = ?1)`).bind(me.id, id), out(me.id, id), out(id, me.id),
       env.DB.prepare(`DELETE FROM joins WHERE (user = ?1 AND challenge IN (SELECT id FROM challenges WHERE owner = ?2)) OR (user = ?2 AND challenge IN (SELECT id FROM challenges WHERE owner = ?1))`).bind(me.id, id)]);
+    await settleOpen(env, open, (e) => (e.owner === me.id ? id : me.id), today);
   },
 
   async settings({ env, me, body }) {
@@ -1556,9 +1545,10 @@ async function settleBets(env, now, spend) {
 async function settleWeeks(env, now, spend) {
   const week = addDays(monday(now.toISOString().slice(0, 10)), -7), sunday = addDays(week, 6);
   if (!spend(1)) return;
-  const { results: open } = await env.DB.prepare(`SELECT * FROM challenges c WHERE h2h != '' AND h2h <= ?2 AND removed = 0 AND ended = '' AND daily = 1 AND day <= ?2 AND (ends = '' OR ends >= ?1)
-    AND NOT EXISTS (SELECT 1 FROM weeks w WHERE w.challenge = c.id AND w.week = ?1) ORDER BY id LIMIT 20`).bind(week, sunday).all();
+  const { results: open } = await env.DB.prepare(`SELECT *, (SELECT group_concat(DISTINCT u.tz) FROM users u WHERE u.id = c.owner OR u.id IN (SELECT user FROM joins WHERE challenge = c.id)) zones FROM challenges c WHERE h2h != '' AND h2h <= ?2 AND removed = 0 AND ended = '' AND daily = 1 AND day <= ?2 AND (ends = '' OR ends >= ?1)
+    AND NOT EXISTS (SELECT 1 FROM weeks w WHERE w.challenge = c.id AND w.week = ?1) ORDER BY id LIMIT 200`).bind(week, sunday).all();
   for (const c of open) {
+    if ((c.zones ?? "").split(",").some((tz) => tz && localNow(tz, now).day <= sunday)) continue; // still Sunday for someone. Costs nothing, so reminders get their turn
     if (!spend(5)) return;
     const people = await circle(env, c);
     if (people.some((p) => localNow(p.tz, now).day <= sunday)) continue;
@@ -1636,10 +1626,10 @@ async function remind(env, now, spend) {
   const [{ results: users }, { results: prefs }] = await env.DB.batch([
     env.DB.prepare(`SELECT * FROM users WHERE id IN (SELECT user FROM subs)`), env.DB.prepare(`SELECT * FROM prefs WHERE remind != '' OR streak = 0`),
   ]);
-  // Due means the time passed less than an hour ago and it hasn't been sent today.
+  // Due means the time passed less than an hour ago and it hasn't been sent today. This runs every 15 minutes, so times after 23:45 go out at 23:45: the next run is already tomorrow.
   for (const u of users) {
     const { day, time } = localNow(u.tz, now), own = prefs.filter((p) => p.user === u.id);
-    const passed = (at) => { const m = minutes(time) - minutes(at); return m >= 0 && m < 60; };
+    const passed = (at) => { const m = minutes(time) - Math.min(minutes(at), 1425); return m >= 0 && m < 60; };
     const nudge = !!u.n_remind && u.last_remind !== day && passed(u.remind_at), again = u.snooze > 0 && u.snooze <= now.getTime();
     const warn = !!u.n_streak && u.last_streak !== day && passed(u.streak_at);
     const single = own.filter((p) => isTime(p.remind) && p.last_remind !== day && passed(p.remind));

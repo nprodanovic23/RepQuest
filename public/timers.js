@@ -59,29 +59,31 @@ export function stopwatch({ title, color, goal, done, unit, per, save }) {
   show(); $("[data-go]").focus();
 }
 
-// The whole screen counts. Two touches right after each other are one, so a hand that slips doesn't count twice.
-export function counter({ title, color, goal, done, unit, save }) {
+// most: counting stops there, for challenges where nobody can do more than the goal.
+// The whole screen counts, with as many fingers as you like. Only touches almost at the same moment are one, because that's one hand landing with several fingers.
+export function counter({ title, color, goal, done, unit, save, most = Infinity }) {
   let n = 0, last = 0, pace = 0;
   const blocks = Math.min(30, Math.max(1, Math.ceil(goal)));
   open(`<div class="full taps">${top(title, `Goal ${goal}${done ? `, ${done} done` : ""}`)}<span class="fill1"></span><span class="fill2"></span>
     <button type="button" class="pad" data-tap aria-label="Count one"><span class="num huge" data-n>0</span></button>
     <span class="reps" style="--n:${blocks}">${"<i></i>".repeat(blocks)}</span><p class="hint" data-hint role="status"></p><div class="pair"><button type="button" class="plain" data-less>One less</button><button type="button" class="main" data-log></button></div></div>`, color);
+  const bars = full.querySelectorAll(".reps i"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const draw = () => {
     const at = done + n, laps = Math.floor(at / goal), exact = laps > 0 && at % goal === 0, k = exact ? laps - 1 : laps, part = exact ? 100 : ((at / goal) % 1) * 100;
-    const num = $("[data-n]"); num.textContent = n; num.style.animation = "none"; num.getBoundingClientRect(); num.style.animation = "";
+    const num = $("[data-n]"); num.textContent = n; if (n && !still) num.animate([{ transform: "scale(1.1)" }, { transform: "none" }], { duration: 110, easing: "ease-out" });
     num.style.fontSize = n > 99 ? "min(44vw, 11rem)" : "";
-    $(".fill1").style.cssText = `background:${lap(k - 1)};height:${k > 0 ? 100 : 0}%`; $(".fill2").style.cssText = `background:${lap(k)};height:${part}%`; $(".fill2").classList.toggle("edge", k > 0);
-    full.querySelectorAll(".reps i").forEach((b, i) => b.classList.toggle("on", i < Math.round((part / 100) * blocks)));
-    $("[data-hint]").textContent = !n && !done ? "Phone on the floor, touch it anywhere" : at < goal ? `${goal - at} to go${pace ? `, one every ${pace.toFixed(1)} sec` : ""}` : at > goal ? `${at - goal} over your goal` : "Goal reached. Keep going?";
+    $(".fill1").style.cssText = `background:${lap(k - 1)};transform:translateY(${k > 0 ? 0 : 100}%)`; $(".fill2").style.cssText = `background:${lap(k)};transform:translateY(${100 - part}%)`; $(".fill2").classList.toggle("edge", k > 0);
+    bars.forEach((b, i) => b.classList.toggle("on", i < Math.round((part / 100) * blocks)));
+    $("[data-hint]").textContent = !n && !done ? "Phone on the floor, touch it anywhere" : at < goal ? `${goal - at} to go${pace ? `, one every ${pace.toFixed(1)} sec` : ""}` : at >= most ? "That's today's number. Log it!" : at > goal ? `${at - goal} over your goal` : "Goal reached. Keep going?";
     $("[data-less]").disabled = $("[data-log]").disabled = !n; $("[data-log]").textContent = `Log ${n} ${unit}`;
   };
   $("[data-tap]").onpointerdown = (e) => {
     e.preventDefault(); const now = e.timeStamp;
-    if (now - last < 330) return;
+    if (now - last < 60 || done + n >= most) return;
     if (last && now - last < 20000) { const gap = (now - last) / 1000; pace = pace ? pace * 0.6 + gap * 0.4 : gap; }
     last = now; n++; const at = done + n; buzz(at === goal ? [60, 50, 120] : 14); draw();
   };
-  $("[data-tap]").onkeydown = (e) => { if ([" ", "Enter"].includes(e.key) && !e.repeat) { e.preventDefault(); n++; draw(); } };
+  $("[data-tap]").onkeydown = (e) => { if ([" ", "Enter"].includes(e.key) && !e.repeat) { e.preventDefault(); if (done + n < most) n++; draw(); } };
   $("[data-less]").onclick = () => { n = Math.max(0, n - 1); draw(); };
   $("[data-x]").onclick = () => full.close();
   $("[data-log]").onclick = async (e) => { e.currentTarget.disabled = true; if ((await save(n)) !== false) full.close(); else draw(); };

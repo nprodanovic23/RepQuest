@@ -7,6 +7,9 @@ export function cleanUnit(u) {
   return EVERY_UNIT.includes(low) ? low : /^[\p{L}\p{N}][\p{L}\p{N} %/.-]{0,11}$/u.test(s) ? s : "";
 }
 export const isWhole = (unit, goal) => !PARTIAL.includes(unit) && (EVERY_UNIT.includes(unit) || Number.isInteger(goal));
+// 1 rep, 2 reps.
+const PLURAL = ["reps", "sets", "rounds", "laps", "times", "steps", "floors", "points", "hours", "yards", "miles", "glasses", "liters", "pages"];
+export const unitFor = (n, unit) => (Number(n) === 1 && PLURAL.includes(unit) ? (unit === "glasses" ? "glass" : unit.slice(0, -1)) : unit);
 export const timed = (unit) => ({ sec: 1, min: 60, hours: 3600 })[unit === "sec" || unit === "min" || unit === "hours" ? unit : ""] ?? 0; // seconds in one, 0 if it isn't time
 // Metric and imperial. A challenge keeps the unit it was made with, and whoever uses the other system only sees it in theirs. units.js does that on the phone.
 const METRIC = { km: ["miles", 0.621371], m: ["yards", 1.093613], kg: ["lb", 2.204623] }, IMPERIAL = { miles: ["km", 1.609344], yards: ["m", 0.9144], lb: ["kg", 0.453592] };
@@ -31,31 +34,32 @@ const read = (s, normal) => {
 
 // ---- Tokens. Every challenge has its own wallet and its own settings ----
 // pay 0 means "by difficulty", with the three amounts in hard. gift is what the bonus exercise pays. max is the most someone can hold, week the most power-ups per week (0: no limit).
-// How the prices were set: a solid daily goal brings in about 20 tokens in the first week, 110 in the first month and 5 a day after that. So a day off
-// costs two to six days of work, a rescue about a week of it at the start, and the dragon is six weeks of saving. Every challenge can change all of them.
+// How the prices were set: a solid daily goal brings in about 20 tokens in the first week and 30 a week after that. A flame is only for looks and only for one
+// challenge, so the first one takes two or three days and even the dragon less than two weeks. A day off costs about half a week, so nobody can live on them.
+// Every challenge can change all of them.
 export const EARN = { streak: { 7: 3, 30: 10, 100: 30, 200: 50, 365: 100 }, win: 5, perfect: 4, record: 2, first: 1, bonus: 2 };
 export const SHOP = {
   light: { cost: 5, icon: "feather", name: "Lighter day", text: "Your goal is 25% lower today." },
   skip: { cost: 12, icon: "bed", name: "Skip a day", text: "Take a day off. Your flame stays lit." },
-  rescue: { cost: 20, icon: "lifebuoy", name: "Streak rescue", text: "Too late for a missed day? Bring the flame back." },
-  guard: { cost: 4, icon: "umbrella", name: "Umbrella", text: "Blocks the next sabotage against you." },
-  shield: { cost: 8, icon: "shield", name: "Shame shield", text: "Keeps the dunce cap off once, next time you lose a week." },
+  rescue: { cost: 15, icon: "lifebuoy", name: "Streak rescue", text: "Too late for a missed day? Bring the flame back." },
+  guard: { cost: 3, icon: "umbrella", name: "Umbrella", text: "Blocks the next sabotage against you." },
 };
 export const SABOTAGE = {
-  heavy: { cost: 6, icon: "plate", name: "Extra weight", text: "Their goal goes up for today." },
-  fog: { cost: 4, icon: "fog", name: "Fog", text: "Their numbers are blurred on Today until midnight." },
-  duck: { cost: 3, icon: "duck", name: "Rubber duck", text: "Their flame is a rubber duck until midnight." },
+  heavy: { cost: 5, icon: "plate", name: "Extra weight", text: "Their goal goes up for today." },
+  fog: { cost: 3, icon: "fog", name: "Fog", text: "Their numbers are blurred on Today until midnight." },
+  duck: { cost: 2, icon: "duck", name: "Rubber duck", text: "Their flame is a rubber duck until midnight." },
 };
 export const sabotageText = (kind, play) => (kind === "heavy" ? `Their goal is ${play.heavy}% higher today.` : SABOTAGE[kind].text);
 // Flames. Colors are always free. The others have a price, which every challenge can change.
 export const HUES = { orange: "Classic", green: "Toxic", blue: "Cold", violet: "Mystic", gold: "Legend" };
-export const FLAMES = { pixel: ["Pixel", 20, "Like an old video game"], ice: ["Ice", 40, "Frozen solid, still burning"], bolt: ["Lightning", 60, "Brings its own storm cloud"], ghost: ["Ghost", 60, "Friendly, mostly"], skull: ["Skull", 90, "Turns green on day 100"], dragon: ["Dragon", 150, "Breathes fire from day 30, blue from day 100"] };
+export const FLAMES = { pixel: ["Pixel", 5, "Like an old video game"], ice: ["Ice", 8, "Frozen solid, still burning"], bolt: ["Lightning", 12, "Strikes right through the fire"], ghost: ["Ghost", 12, "It likes watching you work"], skull: ["Skull", 18, "A bigger fire every time, green on day 100"], dragon: ["Dragon", 25, "Breathes fire from day 7, blue from day 100"] };
+// Flames that are never sold. Someone gets one with a code, see CODES in src/worker.js, and can then use it in all their challenges.
+// The others are earned in the global event, and nobody hears about them before they have one.
+export const SECRET = { eclipse: ["Eclipse", "Sun, moon and a sky full of stars"], aurora: ["Aurora", "For a whole year without missing a day"] };
 const PRICES = Object.fromEntries(Object.entries(FLAMES).map(([k, x]) => [k, x[1]])), COSTS = Object.fromEntries(Object.entries({ ...SHOP, ...SABOTAGE }).map(([k, x]) => [k, x.cost]));
 export const TOKENS = { on: 1, pay: 0, hard: [1, 2, 3], bonus: 1, gift: EARN.bonus, max: 0, week: 0, items: Object.keys(SHOP), flames: PRICES, prices: COSTS };
 // bet is the most tokens each person can put in. heavy is what extra weight adds.
-export const PLAY = { bets: 1, bet: 5, sab: 0, hits: 1, heavy: 25, sabs: Object.keys(SABOTAGE), shame: 1, when: ["week"], long: 7 };
-// What the dunce cap is for: last place of a head-to-head week, a missed workout day or a lost bet. long is how many days it stays on.
-export const SHAMES = { week: "Last place of the week", miss: "Missing a workout day", bet: "Losing a bet" };
+export const PLAY = { bets: 1, bet: 5, sab: 0, hits: 1, heavy: 25, sabs: Object.keys(SABOTAGE) };
 export const tokenRules = (c) => (c.tokens ? { ...TOKENS, ...read(c.tokens, TOKENS) } : TOKENS);
 // What a flame costs in this challenge. 0 is free, null means it isn't sold. Without tokens everything is free.
 export const flamePrice = (c, k) => { const t = tokenRules(c); return Object.hasOwn(HUES, k) || (!t.on && Object.hasOwn(FLAMES, k)) ? 0 : t.flames[k] ?? null; };
@@ -69,8 +73,9 @@ const some = (list, all) => Object.keys(all).filter((k) => Array.isArray(list) &
 export const cleanTokens = (t) => JSON.stringify({ on: t.on ? 1 : 0, pay: within(t.pay, 0, 999, 0), hard: [0, 1, 2].map((i) => within(t.hard?.[i], 0, 999, TOKENS.hard[i])), bonus: t.bonus ? 1 : 0, gift: within(t.gift, 0, 999, EARN.bonus),
   max: within(t.max, 0, 99999, 0), week: within(t.week, 0, 999, 0), items: some(t.items, SHOP), flames: Object.fromEntries(Object.keys(FLAMES).filter((k) => !t.flames || k in t.flames).map((k) => [k, within(t.flames?.[k], 0, 9999, PRICES[k])])),
   prices: Object.fromEntries(Object.keys(COSTS).map((k) => [k, within(t.prices?.[k], 0, 9999, COSTS[k])])) });
-export const cleanPlay = (p) => JSON.stringify({ bets: p.bets ?? 1 ? 1 : 0, bet: within(p.bet, 1, 999, 5), sab: p.sab ? 1 : 0, hits: within(p.hits, 1, 20, 1), heavy: within(p.heavy, 5, 200, 25), sabs: some(p.sabs, SABOTAGE), shame: p.shame ?? 1 ? 1 : 0, when: Array.isArray(p.when) ? some(p.when, SHAMES) : PLAY.when, long: within(p.long, 1, 7, PLAY.long) });
-export const shames = (c, why) => { const p = playRules(c); return !!p.shame && p.when.includes(why); };
+export const cleanPlay = (p) => JSON.stringify({ bets: p.bets ?? 1 ? 1 : 0, bet: within(p.bet, 1, 999, 5), sab: p.sab ? 1 : 0, hits: within(p.hits, 1, 20, 1), heavy: within(p.heavy, 5, 200, 25), sabs: some(p.sabs, SABOTAGE) });
+// What an ordinary day brings in, roughly: a solid goal, and with bonus tokens what streaks, records and perfect weeks add up to.
+export const perDay = (t) => (t.pay || t.hard[1]) + (t.bonus ? 1.5 : 0);
 
 // ---- Breaks: a few days off while flames wait. Either the whole challenge stands still, or just one person does and the others go on ----
 // max: days in one break. count: how many can start within 30 days. vote: how many have to agree to a break for everyone, see VOTES. who: which kinds are allowed.
@@ -150,7 +155,7 @@ export const isActive = (c, day) => (!c.ended || day < c.ended) && (c.daily ? da
 // Older rules are kept in c.past, so changing a challenge never touches a day that has already begun.
 export function asOn(c, day) {
   const old = c.past && day < c.goal_from && read(c.past, []).find((s) => day < s.until && s.target !== undefined);
-  return old ? { ...c, target: old.target, step: old.step, cap: old.cap, random: old.random, pool: old.pool, customs: old.customs ?? "", rest_every: old.every, rest_days: old.days, goal_from: old.from, past: "" } : c;
+  return old ? { ...c, target: old.target, step: old.step, cap: old.cap, random: old.random, pool: old.pool, customs: old.customs ?? "", step_every: old.step_every ?? 1, week_mix: old.week_mix ?? "", rest_every: old.every, rest_days: old.days, goal_from: old.from, past: "" } : c;
 }
 // The first day a change to the goal counts.
 export const changesFrom = (c, today) => (c.day > today ? c.day : addDays(today, 1));
@@ -166,10 +171,26 @@ function planned(c, day) {
   if (r.every > 0) return daysBetween(r.from, day) % (r.every + 1) === r.every;
   return !!r.days && r.days.includes(String(weekday(day)));
 }
-// Progressive goals go up once per workout day, never on a rest day or during a break.
-export function goalOn(c_, day) {
+// Light and hard weekdays: seven percentages, Sunday first, like "50,100,100,150,100,100,100". Nothing when every day is the same.
+export const mixOf = (c) => { const list = String(c.week_mix ?? "").split(",").map(Number); return list.length === 7 && list.every((n) => n >= 10 && n <= 300) ? list : Array(7).fill(100); };
+export const cleanMix = (v) => { const list = (Array.isArray(v) ? v : String(v ?? "").split(",")).map((n) => Math.round(Number(n))); return list.length === 7 && list.every((n) => n >= 10 && n <= 300) && list.some((n) => n !== 100) ? list.join(",") : ""; };
+// The goal on a day. plain leaves out light and hard weekdays, which is the number people set.
+export function goalOn(c_, day, plain = false) {
+  if (c_.shared) return c_.share ?? shareOf(c_);
   const c = asOn(c_, day);
   if (c.random) return surprise(c, day).goal;
+  const goal = grown(c, day);
+  return plain || !c.daily || !c.week_mix ? goal : adjust(goal, mixOf(c)[weekday(day)] - 100);
+}
+// ---- Shared goals: everyone fills one big number together until the last day ----
+const headsIn = (c) => String(c.members ?? "").split(",").filter(Boolean).length + 1;
+// What one person has to do in a day, if everyone does the same. It counts as a finished quest.
+export const shareOf = (c) => { const n = c.target / (headsIn(c) * (daysBetween(c.day, c.ends) + 1)); return isWhole(c.unit, c.target) ? Math.max(1, Math.ceil(n - 1e-9)) : Math.max(0.01, Math.round(n * 100) / 100); };
+// A tenth of an equal share is enough to get the reward. Longer goals pay more.
+export const leastShare = (c) => c.target / headsIn(c) / 10;
+export const sharedXp = (c) => 30 + Math.min(90, 3 * (daysBetween(c.day, c.ends) + 1));
+// Progressive goals go up after every workout day, or after every few of them. Never on a rest day or during a break.
+function grown(c, day) {
   if (!c.daily || !(c.step > 0)) return c.target;
   const from = c.goal_from || c.day, total = Math.max(0, daysBetween(from, day));
   let work = total;
@@ -179,7 +200,7 @@ export function goalOn(c_, day) {
     for (let i = total - (total % 7); i < total; i++) if (!planned(c, addDays(from, i))) work++;
   }
   for (const p of allPauses(c)) if (!p.who) for (let d = p.from < from ? from : p.from; d <= p.to && d < day; d = addDays(d, 1)) if (!planned(c, d)) work--; // a break for everyone doesn't make the goal go up. One person's own break does, because the others go on
-  const goal = Math.round((c.target + c.step * work) * 1e4) / 1e4;
+  const goal = Math.round((c.target + c.step * Math.floor(work / Math.max(1, c.step_every || 1))) * 1e4) / 1e4;
   return c.cap > 0 ? Math.min(goal, Math.max(c.cap, c.target)) : goal;
 }
 // A goal changed by some percent. Whole goals stay whole.
@@ -267,8 +288,8 @@ export const PALETTE = { green: "Green", lime: "Lime", teal: "Teal", blue: "Blue
 export const BANNERS = { plain: ["Plain", 1], lanes: ["Lanes", 2], waves: ["Waves", 3], peaks: ["Peaks", 4], plates: ["Plates", 5], pulse: ["Pulse", 6], court: ["Court", 7], dots: ["Halftone", 8], topo: ["Contours", 9], sun: ["Sunrise", 10], facets: ["Facets", 11], city: ["Skyline", 12], night: ["Night sky", 13] };
 export const FRAMES = { none: ["None", 1], ring: ["Ring", 1], thin: ["Double", 2], dash: ["Stitched", 3], dots: ["Dots", 4], split: ["Split", 5], ticks: ["Dial", 6], arcs: ["Orbit", 7], gear: ["Gear", 8], rays: ["Rays", 9], laurel: ["Laurel", 10], comet: ["Comet", 11] };
 // How the app looks on your own phone. Color themes are free, dial styles need a level.
-export const THEMES = { green: "Green", blue: "Blue", violet: "Violet", pink: "Pink", red: "Red", orange: "Orange", mono: "Plain" };
-export const DIALS = { classic: ["Classic", 1], thin: ["Slim", 1], blocks: ["Segments", 4], glow: ["Glow", 6], fade: ["Gradient", 8], pulse: ["Pulse", 10], neon: ["Neon", 12] };
+export const THEMES = { green: "Green", blue: "Blue", violet: "Violet", pink: "Pink", red: "Red", orange: "Orange", volt: "Volt", mono: "Plain" };
+export const DIALS = { classic: ["Classic", 1], thin: ["Slim", 1], blocks: ["Segments", 4], beads: ["Beads", 5], glow: ["Glow", 6], ramp: ["Ramp", 7], fade: ["Gradient", 8], pulse: ["Pulse", 10], neon: ["Neon", 12] };
 export function lookOf(list, value, normal) {
   const [style, color] = String(value || "").split("-");
   return Object.hasOwn(list, style) && Object.hasOwn(PALETTE, color ?? "") ? { style, color } : { style: normal, color: "green" };
@@ -277,32 +298,36 @@ export const bannerOf = (p) => lookOf(BANNERS, p.banner, "plain");
 export const frameOf = (p) => lookOf(FRAMES, p.frame, "none");
 
 // ---- Characters. Written as one line of text, in this order. Gear is earned, everything else is free ----
-export const WEAR = { green: "#22a565", lime: "#9cc42a", teal: "#1aa3a3", blue: "#2f7de0", violet: "#7f4fe0", pink: "#dc4a92", red: "#d93a3a", orange: "#ea7324", gold: "#e0aa2f", white: "#eef1f3", graphite: "#3a4147" };
+export const WEAR = { green: "#22a565", lime: "#9cc42a", teal: "#1aa3a3", blue: "#2f7de0", violet: "#7f4fe0", pink: "#dc4a92", red: "#d93a3a", orange: "#ea7324", gold: "#e0aa2f", white: "#eef1f3", graphite: "#3a4147", brown: "#7a5234", cream: "#efe2c6", lilac: "#b79be0" };
 const free = (o) => Object.fromEntries(Object.entries(o).map(([k, t]) => [k, [t]]));
 export const PARTS = {
   skin: free({ 1: "Porcelain", 2: "Light", 3: "Tan", 4: "Bronze", 5: "Brown", 6: "Dark" }),
-  hair: free({ short: "Short", side: "Side part", buzz: "Buzz", curly: "Curly", spiky: "Spiky", bob: "Bob", long: "Long", pony: "Ponytail", bun: "Bun", braids: "Braids", afro: "Afro", thin: "Thinning", none: "None" }),
-  hairc: free({ black: "Black", brown: "Brown", chestnut: "Chestnut", blond: "Blond", red: "Red", gray: "Gray", blue: "Blue", pink: "Pink" }),
-  beard: free({ none: "Nothing", stubble: "Stubble", stache: "Mustache", goatee: "Goatee", beard: "Beard" }),
-  mood: free({ smile: "Smile", grin: "Grin", calm: "Calm", wink: "Wink", game: "Game face" }),
-  top: free({ tee: "T-shirt", tank: "Tank top", hoodie: "Hoodie", zip: "Track jacket", jersey: "Jersey", stripe: "Striped", polo: "Polo", sport: "Sports top", vest: "Puffer vest", rain: "Rain jacket" }), wear: free(WEAR), bg: free(PALETTE),
+  hair: free({ short: "Short", side: "Side part", buzz: "Buzz", curly: "Curly", spiky: "Spiky", bob: "Bob", long: "Long", pony: "Ponytail", bun: "Bun", braids: "Braids", afro: "Afro", bigcurl: "Big curls", wavy: "Long waves", dreads: "Dreads", flattop: "Flat top", thin: "Thinning", none: "None" }),
+  hairc: free({ black: "Black", brown: "Brown", chestnut: "Chestnut", blond: "Blond", red: "Red", gray: "Gray", white: "White", platinum: "Platinum", orange: "Orange", blue: "Blue", pink: "Pink" }),
+  beard: free({ none: "Nothing", stubble: "Stubble", stache: "Mustache", goatee: "Goatee", beard: "Beard", long: "Long beard", handle: "Handlebar", walrus: "Walrus", soul: "Soul patch" }),
+  mood: free({ smile: "Smile", grin: "Grin", calm: "Calm", laugh: "Laughing", wink: "Wink", smirk: "Smirk", tongue: "Tongue out", shy: "Shy", locked: "Locked in", yell: "Fired up", angry: "Angry", doubt: "Not convinced", bored: "Unimpressed", nervous: "Nervous", tired: "Wiped out", cry: "Crying", dizzy: "Leg day", game: "Game face" }),
+  top: free({ tee: "T-shirt", logo: "RepQuest tee", tank: "Tank top", hoodie: "Hoodie", zip: "Track jacket", jersey: "Jersey", stripe: "Striped", polo: "Polo", basket: "Basketball", sport: "Sports top", suit: "Suit", hawaii: "Hawaiian", vest: "Puffer vest", rain: "Rain jacket" }), wear: free(WEAR), bg: free(PALETTE),
   // name, what to do for it, test
-  head: { none: ["Nothing"], cap: ["Cap"], band: ["Headband", "Reach a 3-day streak", (s) => s.best >= 3], back: ["Cap, backwards", "Reach a 7-day streak", (s) => s.best >= 7], beanie: ["Beanie", "Reach a 14-day streak", (s) => s.best >= 14], phones: ["Headphones", "Reach a 30-day streak", (s) => s.best >= 30],
-    visor: ["Visor", "Finish first 5 times", (s) => s.firsts >= 5], helmet: ["Bike helmet", "Finish quests in 3 challenges", (s) => s.kinds >= 3], swim: ["Swim cap", "Finish 20 quests", (s) => s.finishes >= 20], bandana: ["Bandana", "Win a bet", (s) => s.bets >= 1], crown: ["Crown", "Win 10 weeks", (s) => s.wins >= 10] },
+  head: { none: ["Nothing"], cap: ["Cap"], bow: ["Hair bow"], band: ["Headband", "Reach a 3-day streak", (s) => s.best >= 3], back: ["Cap, backwards", "Reach a 7-day streak", (s) => s.best >= 7], beanie: ["Beanie", "Reach a 14-day streak", (s) => s.best >= 14], phones: ["Headphones", "Reach a 30-day streak", (s) => s.best >= 30],
+    visor: ["Visor", "Finish first 5 times", (s) => s.firsts >= 5], helmet: ["Bike helmet", "Finish quests in 3 challenges", (s) => s.kinds >= 3], swim: ["Swim cap", "Finish 20 quests", (s) => s.finishes >= 20], cowboy: ["Cowboy hat", "Finish 20 quests", (s) => s.finishes >= 20], propeller: ["Propeller hat", "Finish 5 surprise quests", (s) => s.surprises >= 5], bandana: ["Bandana", "Win a bet", (s) => s.bets >= 1], crown: ["Crown", "Win 10 weeks", (s) => s.wins >= 10] },
   gearc: free(WEAR),
-  face: { none: ["Nothing"], glasses: ["Glasses"], round: ["Round glasses"], hearts: ["Heart glasses", "Have 3 friends", (s) => s.friends >= 3], shades: ["Shades", "Have 4 perfect weeks", (s) => s.perfect >= 4], sport: ["Race glasses", "Log 42 km in total", (s) => s.km >= 42],
+  face: { none: ["Nothing"], glasses: ["Glasses"], round: ["Round glasses"], strip: ["Nose strip"], monocle: ["Monocle", "Have 3 friends", (s) => s.friends >= 3], patch: ["Eye patch", "Rescue a streak", (s) => s.rescues >= 1], hearts: ["Heart glasses", "Have 3 friends", (s) => s.friends >= 3], shades: ["Shades", "Have 4 perfect weeks", (s) => s.perfect >= 4], sport: ["Race glasses", "Log 42 km in total", (s) => s.km >= 42],
     plaster: ["Plaster", "Rescue a streak", (s) => s.rescues >= 1], paint: ["Eye black", "Sabotage a friend", (s) => s.sent >= 1], mask: ["Neck gaiter", "Make up a missed day", (s) => s.paid >= 1], goggles: ["Swim goggles", "Finish 50 quests", (s) => s.finishes >= 50], snorkel: ["Snorkel", "Finish 100 quests", (s) => s.finishes >= 100] },
-  neck: { none: ["Nothing"], towel: ["Towel", "Beat a personal record", (s) => s.records >= 1], medal: ["Medal", "Win a week", (s) => s.wins >= 1], chain: ["Chain", "Reach a 100-day streak", (s) => s.best >= 100], whistle: ["Whistle", "Make a challenge 5 people join", (s) => s.crew >= 5], gloves: ["Boxing gloves", "Win 5 bets", (s) => s.bets >= 5], scarf: ["Scarf", "Finish before 8 am, 5 times", (s) => s.mornings >= 5] },
-  eyes: free({ plain: "Plain", lash: "Lashes", sleepy: "Sleepy", lines: "Laugh lines" }), // added last, so characters saved before it still work
+  neck: { none: ["Nothing"], tags: ["Dog tags"], kerchief: ["Neckerchief"], towel: ["Towel", "Beat a personal record", (s) => s.records >= 1], medal: ["Medal", "Win a week", (s) => s.wins >= 1], chain: ["Chain", "Reach a 100-day streak", (s) => s.best >= 100], whistle: ["Whistle", "Make a challenge 5 people join", (s) => s.crew >= 5], gloves: ["Boxing gloves", "Win 5 bets", (s) => s.bets >= 5], scarf: ["Scarf", "Finish before 8 am, 5 times", (s) => s.mornings >= 5],
+    pearls: ["Pearls", "Finish a quest after 10 pm", (s) => s.late], lei: ["Flower lei", "Have a perfect week", (s) => s.perfect >= 1], cape: ["Cape", "Finish 100 quests", (s) => s.finishes >= 100] },
+  eyes: free({ plain: "Plain", lash: "Lashes", sleepy: "Sleepy", lines: "Laugh lines", liner: "Winged liner", thick: "Thick brows", freckles: "Freckles", mole: "Beauty mark" }),
+  pattern: free({ plain: "Circle", half: "Split", burst: "Sunburst", lanes: "Track lanes", plates: "Weight plate", grid: "Grid", dots: "Dots", stars: "Stars", confetti: "Confetti" }), // this one and the eyes were added later and stay last, so characters saved before them still work
 };
+// Not offered any more, but whoever already wears one can keep it.
+export const RETIRED = ["hair:side", "hair:afro", "mood:calm", "mood:game", "head:swim", "face:hearts", "face:plaster", "face:snorkel"];
 const ORDER = Object.keys(PARTS), GEAR = ["head", "face", "neck"];
 // Five men and five women.
-export const readyMade = ["2,short,brown,none,smile,tee,green,green,none,red,none,none,plain", "1,pony,blond,none,grin,sport,blue,gold,none,blue,none,none,lash", "4,curly,black,none,smile,hoodie,orange,teal,none,red,none,none,plain", "3,buzz,black,beard,calm,tank,graphite,orange,none,red,none,none,plain",
-  "6,afro,black,none,grin,tee,gold,violet,none,teal,none,none,lash", "2,long,red,none,wink,zip,violet,pink,none,gold,none,none,lash", "5,bun,black,none,smile,jersey,teal,lime,none,pink,none,none,lash", "2,thin,gray,beard,smile,polo,blue,silver,none,white,glasses,none,lines",
+export const readyMade = ["2,short,brown,none,smile,tee,green,green,none,red,none,none,plain", "1,pony,blond,none,grin,sport,blue,gold,none,blue,none,none,lash", "4,curly,black,none,smile,hoodie,orange,teal,none,red,none,none,plain", "3,buzz,black,beard,locked,tank,graphite,orange,none,red,none,none,plain",
+  "6,bigcurl,black,none,grin,tee,gold,violet,none,teal,none,none,lash", "2,long,red,none,wink,zip,violet,pink,none,gold,none,none,lash", "5,bun,black,none,smile,jersey,teal,lime,none,pink,none,none,lash", "2,thin,gray,beard,smile,polo,blue,silver,none,white,glasses,none,lines",
   "3,bob,brown,none,smile,stripe,red,indigo,none,blue,round,none,lash", "5,short,black,stubble,grin,jersey,red,blue,none,white,none,none,plain"];
 export const charOf = (text) => { const v = String(text).split(","); return Object.fromEntries(ORDER.map((k, i) => [k, v[i] ?? "plain"])); };
 export const charText = (m) => ORDER.map((k) => m[k]).join(",");
-export const goodChar = (text) => { const v = String(text ?? "").split(","); return v.length >= ORDER.length - 1 && v.length <= ORDER.length && v.every((x, i) => Object.hasOwn(PARTS[ORDER[i]], x)); };
+export const goodChar = (text) => { const v = String(text ?? "").split(","); return v.length >= ORDER.length - 2 && v.length <= ORDER.length && v.every((x, i) => Object.hasOwn(PARTS[ORDER[i]], x)); };
 // Everyone starts with three different people. An empty slot is still the one they started with.
 export const slotsOf = (p) => { const saved = String(p.chars ?? "").split("|"); return [0, 1, 2].map((i) => (goodChar(saved[i]) ? charText(charOf(saved[i])) : readyMade[(p.id + i * 3) % readyMade.length])); };
 export const gearOf = (s) => GEAR.flatMap((k) => Object.entries(PARTS[k]).filter(([, x]) => !x[2] || x[2](s)).map(([v]) => `${k}:${v}`));
@@ -318,6 +343,30 @@ export const FIND = { no: "Hidden", ask: "Ask to join", open: "Join right away" 
 const WHO = ["me", "admins", "all"];
 export const permsOf = (c) => ({ vote: "now", find: "ask", ...SETUPS.team[1], ...(c.perms ? read(c.perms, {}) : {}) });
 export const cleanPerms = (p) => JSON.stringify({ ...Object.fromEntries(Object.keys(PERMS).map((k) => [k, WHO.includes(p?.[k]) ? p[k] : SETUPS.team[1][k]])), vote: Object.hasOwn(VOTES, p?.vote) ? p.vote : "now", find: Object.hasOwn(FIND, p?.find ?? "") ? p.find : "ask" });
+// The global event belongs to nobody (owner 0), so nobody can change it. Everyone can join, and nobody can log more than the day's number.
+export const isEvent = (c) => c.owner === 0;
+export const mostOn = (c, day) => (isEvent(c) ? goalOn(c, day) : 1e6);
+// A medal for every month without a missed day, and something nobody can buy for the whole year. The days before someone joined don't count against them,
+// as long as at least 20 days of the month are left, and they joined in January for the year.
+export const MEDAL = { month: 100, year: 1000 }, YEAR_FLAME = "aurora";
+const everyDay = (done, from, to) => { for (let d = from; d <= to; d = addDays(d, 1)) if (!done.has(d)) return false; return true; };
+export function perfectMonths(c, done, first, today) {
+  const out = [];
+  for (let m = (first > c.day ? first : c.day).slice(0, 7); m <= today.slice(0, 7); m = addDays(`${m}-28`, 5).slice(0, 7)) {
+    const last = addDays(`${addDays(`${m}-28`, 5).slice(0, 7)}-01`, -1), from = first > `${m}-01` ? first : `${m}-01`;
+    if (last <= today && daysBetween(from, last) >= 19 && everyDay(done, from, last)) out.push(m);
+  }
+  return out;
+}
+export const perfectYear = (c, done, first, today) => today >= c.ends && first <= addDays(c.day, 30) && everyDay(done, first > c.day ? first : c.day, c.ends);
+export const maySkip = (c) => !!breakRules(c).on;
+export function eventOf(year) {
+  return { owner: 0, title: "One More a Day", icon: "pushup", color: "orange", target: 1, unit: "reps", step: 1, day: `${year}-01-01`, ends: `${year}-12-31`, daily: 1, members: ",",
+    perms: cleanPerms({ ...Object.fromEntries(Object.keys(PERMS).map((k) => [k, "me"])), find: "no" }), play: cleanPlay({ bets: 0, sab: 0 }), breaks: cleanBreaks({ on: 0 }),
+    // Tokens only buy flames here. Nobody can skip a day, make it lighter or rescue a streak, so a long streak means the same for everyone.
+    // It lasts a whole year and pays better as the number grows, so flames cost more: the first one after about a week, the dragon after about a month.
+    tokens: cleanTokens({ on: 1, bonus: 1, items: [], flames: { pixel: 10, ice: 20, bolt: 35, ghost: 35, skull: 60, dragon: 100 } }) };
+}
 export const roleOf = (c, id) => (c.owner === id ? "owner" : c.admins.includes(`,${id},`) ? "admin" : "member");
 export const can = (c, id, what) => { const role = roleOf(c, id), who = permsOf(c)[what]; return role === "owner" || who === "all" || (who === "admins" && role === "admin"); };
 
@@ -358,6 +407,7 @@ export const ACHIEVEMENTS = [
   ["rescue", "lifebuoy", "Back from the dead", "Rescue a streak", 25, (s) => s.rescues >= 1],
   ["paid", "layers", "Debt free", "Make up a missed day, where that's allowed", 25, (s) => s.paid >= 1],
   ["surprise", "dice", "Bring it on", "Finish 10 surprise quests", 100, (s) => s.surprises >= 10],
+  ["shared", "layers", "Better together", "Reach a shared goal with your friends", 75, (s) => s.shared >= 1],
   ["friend", "users", "Spotter", "Add your first friend", 25, (s) => s.friends >= 1],
   ["invite", "mail", "Recruiter", "Get a friend to join with your invite", 100, (s) => s.invited >= 1],
   ["invite5", "megaphone", "Hype machine", "Get 5 friends to join with your invite", 400, (s) => s.invited >= 5],

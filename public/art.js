@@ -12,6 +12,9 @@ export const icon = {
   reply: line(`<path d="M10 6L4 12l6 6M4.500 12H14q6 0 6 6"/>`),
   smile: line(`<circle cx="12" cy="12" r="9"/><path d="M8.500 14q3.500 3.500 7 0M9 9.500v.1M15 9.500v.1"/>`),
   send: line(`<path d="M4 12l16-8-6 16-3-7z"/>`),
+  bell: line(`<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500q2 1.500 4 0"/>`),
+  bellOff: line(`<path d="M6 16.500V11a6 6 0 0 1 9.500-4.900M18 11v5.500l1.500 1.500h-13M10 20.500q2 1.500 4 0M4 4l16 16"/>`),
+  cloud: line(`<path d="M7 18.500a4.300 4.300 0 0 1-.400-8.600A5.800 5.800 0 0 1 17.600 10a4.300 4.300 0 0 1-.600 8.500zM12 16v-5M9.800 13l2.200-2.200 2.200 2.200"/>`),
   chat: line(`<path d="M4 5h16v11H10l-5 4v-4H4z"/>`),
   pin: line(`<path d="M9 3h6l-1 7 4 4H6l4-4zM12 14v7"/>`),
   grip: line(`<path d="M5 8h14M5 12h14M5 16h14"/>`),
@@ -21,6 +24,7 @@ export const icon = {
   lock: line(`<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>`),
   back: line(`<path d="M14.5 5.500L8 12l6.500 6.500"/>`),
   next: line(`<path d="M9.500 5.500L16 12l-6.500 6.500"/>`),
+  info: line(`<circle cx="12" cy="12" r="9"/><path d="M12 11v5.500M12 7.500v.1"/>`),
   check: line(`<path d="M5 12.500l4.500 4.500L19 7.500"/>`),
 };
 export const coin = `<svg viewBox="0 0 24 24" class="coin" aria-hidden="true"><circle cx="12" cy="12" r="10.500" fill="#e9a400"/><circle cx="12" cy="12" r="8.200" fill="#ffd23e"/><path d="M13.500 5.500L8 13h3.500l-1 5.500L16 11h-3.500z" fill="#9a6200"/></svg>`;
@@ -47,9 +51,11 @@ const G = {
   target: `<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>`,
   timer: `<circle cx="12" cy="13.500" r="7.500"/><path d="M12 9.500v4l2.700 1.500M9.500 2.500h5M12 2.500V6"/>`,
   pulse: `<path d="M2 12.500h4.500L9 6l5 12.500 2.500-6H22"/>`,
+  clicker: `<path d="M2.500 12.500h8M6.500 8.500v8" stroke-width="2.400"/><path d="M14 8.500l4.500-3.500v14.500M14.500 19.500h8" stroke-width="2.400"/>`,
   bolt: `<path d="M13 2.500L5 13.500h6l-1 8 8.500-11.500h-6.200z"/>`,
   flame: `<path d="M12.500 2.500c.500 4.300 6 6 6 11.700a6.500 6.500 0 0 1-13 0c0-2.700 1.600-4 2.200-6.400 1.500.800 2.300 1.900 2.500 3.200 1.700-2.200 2.600-5 2.300-8.500z"/>`,
   star: `<path d="M12 3l2.700 5.700 6.300.800-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.800z"/>`,
+  globe: `<circle cx="12" cy="12" r="9.200"/><path d="M2.800 12h18.400M12 2.800c-6 5.500-6 12.900 0 18.400M12 2.800c6 5.500 6 12.900 0 18.400"/>`,
   trophy: `<path d="M7 3.500h10v5.500a5 5 0 0 1-10 0zM7 5.500H3.500c0 3 1.400 4.700 4 5M17 5.500h3.500c0 3-1.400 4.700-4 5M12 14v3.500M8 20.500h8M9.500 17.500h5v3h-5z"/>`,
   dice: `<rect x="3.500" y="3.500" width="17" height="17" rx="4"/><g fill="currentColor" stroke="none"><circle cx="8.300" cy="8.300" r="1.500"/><circle cx="15.700" cy="8.300" r="1.500"/><circle cx="12" cy="12" r="1.500"/><circle cx="8.300" cy="15.700" r="1.500"/><circle cx="15.700" cy="15.700" r="1.500"/></g>`,
   swords: `<path d="M20.500 3.500l-4 .500L6.500 14l3.500 3.500L20 7.500zM4.500 12.500l7 7M7.700 16.300l-4.200 4.200M3.500 3.500l4 .500 2.700 2.700M3.500 3.500l.500 4 2.700 2.700M17.300 13.800l.200.200-3.500 3.500-.200-.200M19.500 12.500l-7 7M16.300 16.300l4.200 4.200"/>`,
@@ -81,6 +87,13 @@ const G = {
   rocket: `<path d="M9 15c-1-5 2-10.500 10.500-12C20 11.500 14 15 9 15zM9.500 10H6l-2.500 3.500L9 15l1.500 5.500L14 18v-3.500M6.500 17.500L3.500 20.500"/><circle cx="14" cy="9" r="1.500"/>`,
   layers: `<path d="M12 3l9 4.500-9 4.500-9-4.500zM3 12l9 4.500 9-4.500M3 16.500L12 21l9-4.500"/>`,
   coins: `<circle cx="9" cy="9" r="6"/><path d="M16.500 9.500a6 6 0 1 1-7 7"/><path d="M9 6.500v5"/>`,
+  bell: `<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500q2 1.500 4 0"/>`,
+  gift: `<path d="M4 11.500h16V20H4zM3 7.500h18v4H3zM12 7.500V20M12 7.500C8 7.500 6.500 3.500 9 3.500s3 4 3 4 .5-4 3-4 1 4-3 4"/>`,
+  key: `<circle cx="8" cy="15.500" r="4"/><path d="M11 12.500l8.500-8.500M16 7.500l3 3"/>`,
+  out: `<path d="M13.500 4H5.500v16h8M10 12h10.500M17 8.500l3.500 3.500-3.500 3.500"/>`,
+  bin: `<path d="M4 6.500h16M9 6.500V4h6v2.500M6 6.500l1 13.500h10l1-13.500M10 10.500v6M14 10.500v6"/>`,
+  ruler: `<path d="M2.500 8h19v8h-19zM6.500 8v3.500M10.200 8v3.500M13.800 8v3.500M17.500 8v3.500"/>`,
+  shirt: `<path d="M8.500 4L3 7l2 4 2-.8V20h10v-9.800l2 .8 2-4-5.500-3q-3.500 3-7 0z"/>`,
   bulletin: `<circle cx="12" cy="12" r="1.500" fill="currentColor" stroke="none"/>`,
 };
 export const glyph = (name) => line(G[name] ?? G[iconName(name)]).replace("ico", "ico glyph");
@@ -134,15 +147,19 @@ const spot = (r, deg) => [100 + r * Math.cos((deg * Math.PI) / 180), 100 + r * M
 const arc = (r) => `M${spot(r, 150)}A${r} ${r} 0 1 1 ${spot(r, 30)}`;
 // Which color a lap has: the challenge's own first, then two that always stand out from it. They're set in style.css.
 export const lapColor = (n) => (n <= 0 ? "var(--c)" : n % 2 ? "var(--o1)" : "var(--o2)");
-// Over the goal, the next lap runs on top of the full one with a gap around it. "fade" needs its own gradient, and "cuts" are the gaps between segments.
+// Over the goal, the next lap runs on top of the full one with a gap around it. "fade" needs its own gradient, "cuts" are the gaps between segments, and "beads" and "ramp" are cut into their shape by a mask.
+// Neon is a glass tube in a dark channel: a soft halo, the colored light and a bright core, one path each.
 // still draws it filled right away. Otherwise render() lets it fill up.
+const RAMP = (() => { const side = (r0, r1, back) => Array.from({ length: 41 }, (_, i) => { const t = (back ? 40 - i : i) / 40; return spot(r0 + (r1 - r0) * t, 150 + 240 * t); }).join("L"); return `M${side(83.5, 94)}L${side(80.5, 78, true)}z`; })();
+const MASKS = { beads: `<path d="${arc(86)}" pathLength="100" fill="none" stroke="#fff" stroke-width="11.500" stroke-linecap="round" stroke-dasharray=".001 4.1657"/>`, ramp: `<path d="${RAMP}" fill="#fff" stroke="#fff" stroke-width="1.500" stroke-linejoin="round"/>` };
 export function gauge(id, pct, style = "classic", still = false) {
-  const laps = pct > 100 ? Math.ceil(pct / 100 - 1e-9) - 1 : 0, rest = pct - laps * 100, d = arc(86);
-  const line = (cls, key, p, look = "") => `<path class="${cls}" data-gauge="${key}" data-pct="${p.toFixed(1)}" d="${d}" pathLength="100" style="${look}${still ? `;stroke-dasharray:${p.toFixed(1)} 200;opacity:${p ? 1 : 0}` : ""}"/>`;
-  return `<svg class="gauge" viewBox="6 6 188 152" aria-hidden="true">${style === "fade" ? `<defs><linearGradient id="fade-${id}"><stop offset="0" class="fade-a"/><stop offset="1" class="fade-b"/></linearGradient></defs>` : ""}
-  <path class="ticks" d="${arc(70)}" pathLength="100"/><path class="track" d="${d}" pathLength="100"/>
-  ${line("fill", id, laps ? 100 : pct, laps > 1 ? `stroke:${lapColor(laps - 1)}` : style === "fade" ? `stroke:url(#fade-${id})` : "")}
-  ${laps ? line("gap", `${id}-g${laps}`, rest) + line("fill", `${id}-${laps}`, rest, `stroke:${lapColor(laps)}`) : ""}<path class="cuts" d="${d}" pathLength="100"/></svg>`;
+  const laps = pct > 100 ? Math.ceil(pct / 100 - 1e-9) - 1 : 0, rest = pct - laps * 100, d = arc(86), cut = MASKS[style];
+  const line = (cls, key, p, color = "") => `<path class="${cls}" data-gauge="${key}" data-pct="${p.toFixed(1)}" d="${d}" pathLength="100" style="${color && `stroke:${color}`}${still ? `;stroke-dasharray:${p.toFixed(1)} 200;opacity:${p ? 1 : 0}` : ""}"/>`;
+  const light = (key, p, color) => (style === "neon" ? ["halo h3", "halo h2", "halo"].map((x) => line(`fill ${x}`, key, p, color)).join("") + line("fill", key, p, color) + line("fill core", key, p) : line("fill", key, p, color));
+  return `<svg class="gauge" viewBox="6 6 188 152" aria-hidden="true">${style === "fade" ? `<defs><linearGradient id="fade-${id}"><stop offset="0" class="fade-a"/><stop offset="1" class="fade-b"/></linearGradient></defs>` : cut ? `<defs><mask id="cut-${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200">${cut}</mask></defs>` : ""}
+  <path class="ticks" d="${arc(70)}" pathLength="100"/><g ${cut ? `mask="url(#cut-${id})"` : ""}><path class="track" d="${d}" pathLength="100"/>${style === "neon" ? `<path class="tube" d="${d}" pathLength="100"/>` : ""}
+  ${light(id, laps ? 100 : pct, laps > 1 ? lapColor(laps - 1) : style === "fade" ? `url(#fade-${id})` : "")}
+  ${laps ? line("gap", `${id}-g${laps}`, rest) + light(`${id}-${laps}`, rest, lapColor(laps)) : ""}</g><path class="cuts" d="${d}" pathLength="100"/></svg>`;
 }
 
 // ---- Tier badges ----
@@ -181,4 +198,5 @@ export function confetti() {
 }
 
 // ---- Logo: plates standing on the floor and climbing into an R. The same shape is in icons/logo.svg ----
-export const logo = (size) => `<svg class="logo" viewBox="-50 -33.2 100 66.4" height="${size}" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M-43.7 7.2L-33.8 7.2L-39.2 32.2L-49.0 32.2ZM-25.2 -12.5L-14.5 -12.5L-24.0 32.2L-34.7 32.2ZM-5.8 -32.2L36.2 -32.2L49.0 -12.5L27.8 7.2L0.6 7.2L-4.8 32.2L-19.5 32.2ZM5.9 -17.9L3.6 -7.2L25.1 -7.2L30.9 -12.5L27.3 -17.9ZM5.4 11.6L23.3 11.6L37.7 32.2L18.9 32.2Z"/></svg>`;
+export const LOGO = "M-43.7 7.2L-33.8 7.2L-39.2 32.2L-49.0 32.2ZM-25.2 -12.5L-14.5 -12.5L-24.0 32.2L-34.7 32.2ZM-5.8 -32.2L36.2 -32.2L49.0 -12.5L27.8 7.2L0.6 7.2L-4.8 32.2L-19.5 32.2ZM5.9 -17.9L3.6 -7.2L25.1 -7.2L30.9 -12.5L27.3 -17.9ZM5.4 11.6L23.3 11.6L37.7 32.2L18.9 32.2Z";
+export const logo = (size) => `<svg class="logo" viewBox="-50 -33.2 100 66.4" height="${size}" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${LOGO}"/></svg>`;

@@ -9,12 +9,18 @@ It runs in the browser on Android, iPhone and computers, installs to the home sc
 ## What it does
 
 - **Challenges:** one exercise with a goal that can rise over time, or a different surprise exercise every day. You pick the rest days, the length and who joins.
-- **Logging:** turn the dial, type a number, use the stopwatch or count by tapping. Missed days can be made up if the challenge allows it.
+- **Easy to set up:** start from a ready-made challenge or make your own, with rest days, light and hard days, goals that grow, and much more. Every setting says what it does.
+- **Shared goals:** one big number you fill together, like 400 km in a month. Everyone who does their part gets XP when you reach it.
+- **Logging:** turn the dial, type a number, use the stopwatch or count by tapping. Without internet, it's saved on the phone and sent later. Missed days can be made up if the challenge allows it.
 - **Streaks and levels:** every challenge has its own flame. XP, levels and achievements unlock new looks for your card, character and dials.
-- **Competition:** rankings, weekly head-to-heads, group bets, bragging, sabotage, and a dunce cap for whoever messes up. Each challenge decides which of these it uses.
+- **The global event:** "One More a Day" runs from January 1 to December 31. One push-up on the first day, one more every day, and everyone who wants can join and compete in one ranking. Nobody can change it, do more than the day's number, skip a day or rescue a streak. Tokens only buy flames there.
+- **Competition:** rankings, weekly head-to-heads, group bets, bragging and sabotage. Each challenge decides which of these it uses.
 - **Tokens:** earn them by reaching goals and spend them on lighter days, skipped days, protection and flames. They can be switched off.
 - **Days off:** take a break alone or together with your streak frozen. Each challenge sets the limits and who has to agree.
-- **Friends and chat:** private one-to-one chats that are locked on your phone, with replies and reactions.
+- **Friends and chat:** private one-to-one chats that are locked on your phone, with replies and reactions. Every challenge has a chat too, where only your friends in it can read you.
+- **Notifications bell:** every request in one place, and what your friends have been up to.
+- **Calendar and weekly recap:** every day you worked out, with a color for each challenge, and a picture of your week to share. You choose what friends see.
+- **Peace and quiet:** limits on requests and invitations, a pause after every no, mute, block, and a filter for rude words in names and titles.
 - **Your units:** everyone sees metric or imperial and a 24 or 12-hour clock, whichever they picked, even in the same challenge.
 - **Notifications:** reminders, streak warnings, friends finishing, bets and requests, each of which can be turned off.
 
@@ -83,6 +89,11 @@ Then open the address it shows, usually `http://localhost:8787`.
 Change a file on GitHub and Cloudflare publishes the new version by itself. It's plain JavaScript with no build step, on Cloudflare Workers with a D1 database.
 
 - `public/rules.js` has token prices, XP, levels, what each level unlocks, achievements, flame prices, permissions, units, breaks, sabotage and the surprise exercises.
+- Secret flames are `SECRET` in `public/rules.js`, and the codes that unlock them are `CODES` in `src/worker.js`. Only a fingerprint of each code is stored, never the code itself.
+- The global event is set up in `eventOf` in `public/rules.js`. The server makes a new one each year by itself.
+- `public/presets.js` has the ready-made challenges people can start from.
+- `public/recap.js` draws the picture of your week.
+- `src/words.js` has the words that aren't allowed in names and titles, slightly scrambled so nobody has to read them.
 - `public/units.js` shows every challenge in metric or imperial, whichever each person picked.
 - `public/secret.js` locks and unlocks messages.
 - `public/style.css` has the colors at the top.

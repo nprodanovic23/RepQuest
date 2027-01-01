@@ -1,6 +1,6 @@
 // Runs in the background: shows notifications and opens the app without internet.
-const CACHE = "repquest-21";
-const FILES = ["/", "/app.js", "/rules.js", "/units.js", "/art.js", "/flames.js", "/people.js", "/timers.js", "/secret.js", "/theme.js", "/style.css"];
+const CACHE = "repquest-23";
+const FILES = ["/", "/app.js", "/rules.js", "/units.js", "/art.js", "/flames.js", "/people.js", "/presets.js", "/recap.js", "/timers.js", "/secret.js", "/theme.js", "/style.css"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });

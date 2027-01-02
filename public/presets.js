@@ -21,7 +21,7 @@ export const PRESETS = {
   mile: ["cardio", "shoe", "teal", "Run Streak", "One short run, every single day", { base: 1.6, unit: "km" }],
   rope: ["cardio", "rope", "pink", "Jump Rope", "5 minutes, one more every 3 days", { base: 5, unit: "min", step: 1, step_every: 3, cap: 20 }],
   bike: ["cardio", "bike", "lime", "Ride On", "Three rides a week", { title: "Ride On Bike", base: 10, unit: "km", rest_days: "0135" }],
-  stairs: ["cardio", "mountain", "violet", "Take the Stairs", "10 floors a day", { base: 10, unit: "floors" }],
+  stairs: ["cardio", "steps", "violet", "Take the Stairs", "10 floors a day", { base: 10, unit: "floors" }],
   swim: ["cardio", "swim", "green", "Swim Twice", "Tuesdays and Saturdays", { base: 500, unit: "m", rest_days: "01345" }],
 
   stretch: ["calm", "yoga", "teal", "Stretch", "10 minutes a day", { base: 10, unit: "min" }],
@@ -30,6 +30,7 @@ export const PRESETS = {
   walk: ["calm", "shoe", "orange", "Evening Walk", "20 minutes, for 30 days", { base: 20, unit: "min", length: 30 }],
 
   duel: ["friends", "trophy", "orange", "Weekly Duel", "40 reps a day, a new winner every Monday", { title: "Weekly Push-up Duel", base: 40, h2h: 1, stake: "Loser buys the coffee" }],
+  teams: ["friends", "barbell", "lime", "Team Battle", "Two teams, 40 reps a day each", { title: "Push-up Team Battle", base: 40, h2h: 1, teams: 1 }],
   chaos: ["friends", "bolt", "pink", "Chaos Week", "7 surprise days, sabotage allowed", { random: 2, length: 7, h2h: 1, play: all }],
   excuses: ["friends", "glove", "violet", "No Excuses", "50 reps, 30 days, no days off", { title: "No Excuses Push-ups", base: 50, length: 30, breaks: strict }],
   sprint: ["friends", "flame", "teal", "One-Day Showdown", "100 reps, today only", { title: "One-Day Push-up Showdown", base: 100, length: 1 }],

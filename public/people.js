@@ -4,8 +4,11 @@ import { LOGO } from "./art.js";
 
 const SKIN = { 1: ["#f8dac0", "#e2b08c"], 2: ["#efc09a", "#d1966b"], 3: ["#d9a06c", "#b57a48"], 4: ["#b97b48", "#935a2f"], 5: ["#8f5a37", "#6d4024"], 6: ["#613f2b", "#452a1b"] };
 const HAIR = { black: ["#1f1c1f", "#3c373d"], brown: ["#51321f", "#754b31"], chestnut: ["#9a5a2a", "#c07d46"], blond: ["#dfb35c", "#f4d58e"], red: ["#b5422a", "#db6a4b"], gray: ["#9aa2aa", "#c7cdd2"], blue: ["#2f67c9", "#6d9cf0"], pink: ["#d8539c", "#f48fc4"], white: ["#e9ecef", "#ffffff"], platinum: ["#efe0b5", "#fff6da"], orange: ["#e2702a", "#f7a062"] };
-export const TONES = { skin: SKIN, hairc: HAIR };
+const IRIS = { brown: "#8a5630", hazel: "#b8863b", green: "#3f9a5b", blue: "#3f8fd6", gray: "#8794a0" };
+export const TONES = { skin: SKIN, hairc: HAIR, iris: { plain: "#17191c", ...IRIS, odd: "linear-gradient(90deg, #3f8fd6 50%, #8a5630 50%)" } };
 const TRUNK = "M6 104C6 86 20 79 40 73Q50 82 60 73C80 79 94 86 94 104z";
+// One dreadlock that hangs down from the top of the head, and the same one on the other side.
+const lock = (x, y, flip) => { const at = (n) => (flip ? 100 - n : n); return `M${at(x + 14)} 20C${at(x + 2)} 28 ${at(x)} 44 ${at(x)} ${y}a2.600 2.600 0 0 ${flip ? 1 : 0} ${flip ? -5.2 : 5.2} 0C${at(x + 5.2)} 48 ${at(x + 8)} 38 ${at(x + 18)} 30z`; };
 // Behind the head, in front, and a lighter strand on top.
 const CUT = {
   short: ["", "M28 44C24 20 38 11 53 12C68 13 76 24 72 44L68.500 41C68 32 62 30 52 30C44 30 38 33 34 29C31 33 32 37 31 42z", "M38 19q8-5 18-3"],
@@ -20,10 +23,15 @@ const CUT = {
   braids: ["M27 34C20 40 18 52 21 62q-3 8 2 17 5 3 7-2 3-8 0-16 3-10 1-22zM73 34c7 6 9 18 6 28q3 8-2 17-5 3-7-2-3-8 0-16-3-10-1-22z", "M28 44C24 19 38 11 50 11S76 19 72 44L68 38Q62 26 50 24Q38 26 32 38z", "M50 12v12M36 20q4-4 9-5M64 20q-4-4-9-5"],
   afro: ["M50 1a34 32 0 0 1 34 33c0 13-7 22-15 28H31C23 56 16 47 16 34A34 32 0 0 1 50 1z", "M30 43C29 23 40 20 50 20S71 23 70 43Q66 31 50 31T30 43z", "M30 17q7-9 17-10"],
   thin: ["", "M31 49c-5-6-6.500-17-1.500-23 2-1.500 3.500 0 3 2.500-1 5-.500 9-1 13zM69 49c5-6 6.500-17 1.500-23-2-1.500-3.500 0-3 2.500 1 5 .500 9 1 13z", ""],
-  dreads: ["M25 36C22 8 78 8 75 36L80 70q-3 5-6 1l-1 8q-3 4-6 0l-2-8H35l-2 8q-3 4-6 0l-1-8q-3 4-6-1z", "M29 46C24 18 38 10 50 10S76 18 71 46q-3 3-5 0l-1-13q-3 3-5 0l-2-4q-3 3-6 0h-4q-3 3-6 0l-2 4q-2 3-5 0l-1 13q-2 3-5 0z", "M38 15l-3 14M46 13l-1 13M54 13l1 13M62 15l3 14"],
+  dreads: [`M28 44C22 12 78 12 72 44z${[[18, 68], [24.3, 77], [30.6, 72]].map(([x, y]) => lock(x, y) + lock(x, y, true)).join("")}`, `M28 44C24 18 38 9 50 9S76 18 72 44L68 36Q60 26 50 25 40 26 32 36z`, "M39 15l-4 13M46 12l-2 14M54 12l2 14M61 15l4 13M20.500 50v14M27 54v19M79.500 50v14M73 54v19"],
   wavy: ["M25 40C20 9 80 9 75 40q6 8 2 16 6 8 1 16 2 9-6 13-6 0-10-6H38q-4 6-10 6-8-4-6-13-5-8 1-16-4-8 2-16z", "M29 46C27 32 32 28 37 21 46 32 62 30 71 46 78 18 62 11 50 11S22 18 29 46z", "M40 19q9-5 18-2"],
   flattop: ["", "M29 41L27 7Q50 2 73 7L71 41 68 32Q50 27 32 32z", "M33 11q16-4 32-1"],
   bigcurl: ["M50 3a30 29 0 0 1 31 29 9 9 0 0 1 4 14 9 9 0 0 1-2 15 9 9 0 0 1-12 11H29a9 9 0 0 1-12-11 9 9 0 0 1-2-15 9 9 0 0 1 4-14A30 29 0 0 1 50 3z", "M28 45a8 8 0 0 1-1-14a9 9 0 0 1 8-13a10 10 0 0 1 15-6a10 10 0 0 1 16 5a9 9 0 0 1 8 13a8 8 0 0 1-1 15L68 38Q63 34 58 30Q53 35 48 30Q42 36 36 32Q32 36 32 40z", "M37 20q3-4 8-3M55 17q5 0 7 4"],
+  slick: ["", "M29.500 42C25 18 40 9 53 10C70 10 76 24 70.500 42L68 31Q50 17 32 31z", "M38 24Q42 14 50 13M48 22Q50 15 57 13.500M58 23Q60 17 64 17"],
+  quiff: ["", "M30 42C27 30 29 23 33 19C36 6 56 1 71 9C66 10 68 13 72 17C75 25 73 35 70 42L68 34C64 28 56 27 47 28C40 29 35 31 32 34z", "M38 17q10-9 23-7"],
+  mullet: ["M29 38C25 52 26 66 20 76Q31 80 38 72H62Q69 80 80 76C74 66 75 52 71 38z", "M29 45C26 34 28 27 32 24L31 15L39 17L42 8L50 14L58 8L61 17L69 15L68 24C72 27 74 34 71 45L68 35L61 29L56 34L50 29L44 34L39 29L32 35z", "M40 20l4 4M56 19l4 4"],
+  bangs: ["M25 42C21 9 79 9 75 42L78 82Q68 87 61 79H39Q32 87 22 82z", "M28 46C22 18 38 10 50 10S78 18 72 46L70 38Q50 42 30 38z", "M38 18q8-4 17-2M40 30v7M50 30v8M60 30v7"],
+  sidebraid: ["M70 30C86 34 84 52 79 62C86 72 80 86 70 90C64 84 70 76 68 68C74 56 70 44 66 36z", "M28 44C24 20 38 11 52 11C68 11 76 24 72 44L68 37Q50 21 32 37z", "M38 19q9-5 20-2M75 48q3 8-2 16"],
   none: ["", "", ""],
 };
 const DARK = "#17191c", shade = (d, o = 0.22) => `<path d="${d}" fill="#000" opacity="${o}"/>`;
@@ -31,10 +39,12 @@ const DARK = "#17191c", shade = (d, o = 0.22) => `<path d="${d}" fill="#000" opa
 const f = (d, c, x = "") => `<path d="${d}" fill="${c}" ${x}/>`, ln = (d, c, w = 2, x = "") => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${x}/>`, dot = (x, y, r, c, o = "") => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" ${o}/>`;
 const star = (x, y, r) => `M${Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + (i * Math.PI) / 5, q = i % 2 ? r * 0.45 : r; return `${(x + q * Math.cos(a)).toFixed(1)} ${(y + q * Math.sin(a)).toFixed(1)}`; }).join("L")}z`;
 const flower = (x, y, c, r = 2.7) => [0, 1, 2, 3, 4].map((i) => dot((x + r * Math.cos(i * 1.257 - 1.57)).toFixed(1), (y + r * Math.sin(i * 1.257 - 1.57)).toFixed(1), r * 0.82, c)).join("") + dot(x, y, r * 0.7, "#ffd75e");
+// What a cap looks like from the front and from behind: the panels and the button on top.
+const DOME = (c) => f("M27 38C23.500 15 36 9 50 9S76.500 15 73 38Q50 27 27 38z", c) + f("M27 38C23.500 15 36 9 50 9 38 12 34.500 20 34.500 33.500q-4 1.600-7.500 4.500zM73 38C76.500 15 64 9 50 9 62 12 65.500 20 65.500 33.500q4 1.600 7.500 4.500z", "#000", 'opacity=".16"') + f("M46.800 9.300q3.200-2.300 6.400 0-3.200 1.400-6.400 0z", c);
 const HEAD = {
   band: (c) => `<path d="M29 31Q50 24 71 31v8Q50 32 29 39z" fill="${c}"/><path d="M29 36.500Q50 29.500 71 36.500V39Q50 32 29 39z" fill="#000" opacity=".2"/>`,
-  cap: (c) => `<path d="M27 36C25 9 75 9 73 36z" fill="${c}"/><path d="M50 14v20M39 17q-5 8-5 18M61 17q5 8 5 18" stroke="#000" opacity=".16" stroke-width="1.500" fill="none"/><path d="M27 33h56q8 1 6 6-30-3-62 0z" fill="${c}"/>${shade("M27 33h56q8 1 6 6-30-3-62 0z")}<circle cx="50" cy="14.500" r="2" fill="${c}"/>`,
-  back: (c, h) => `<path d="M27 38C25 10 75 10 73 38Q50 30 27 38z" fill="${c}"/><path d="M40 33a10 9 0 0 1 20 0q-10-2.500-20 0z" fill="${h}"/>${shade("M27 38Q50 30 73 38v-4.500Q50 25.500 27 33.500z")}`,
+  cap: (c) => DOME(c) + f(LOGO, c === WEAR.white ? DARK : "#fff", 'transform="translate(50 19.8) scale(.175)" fill-rule="evenodd"') + f("M30 38.500Q50 33 70 38.500l-1.500 4Q50 37.500 31.500 42.500z", "#000", 'opacity=".22"') + f("M32.500 30.500Q50 24.500 67.500 30.500 73.500 35.500 73 40.500 72.500 42 70.500 41.300 50 34.500 29.500 41.300 27.500 42 27 40.500 26.500 35.500 32.500 30.500z", c) + f("M27 40.500Q27 39.500 27.200 38.800 50 31 72.800 38.800 73 39.500 73 40.500 72.500 42 70.500 41.300 50 34.500 29.500 41.300 27.500 42 27 40.500z", "#000", 'opacity=".26"') + ln("M33 30.800Q50 25 67 30.800", "#000", 1.3, 'opacity=".3"') + ln("M33 34.500Q50 28.800 67 34.500", "#fff", 0.9, 'opacity=".3" stroke-dasharray="2 1.800"'),
+  back: (c, h) => DOME(c) + f("M37.800 32.500C37.800 16.500 62.200 16.500 62.200 32.500Q50 28.500 37.800 32.500z", h) + f("M37.800 32.500C37.800 16.500 62.200 16.500 62.200 32.500L60.300 32C59.500 19.800 40.500 19.800 39.700 32z", "#000", 'opacity=".34"') + ln("M36 31.800C36.500 14.700 63.500 14.700 64 31.800", "#fff", 0.9, 'opacity=".35" stroke-dasharray="2 1.800"') + f("M26.700 34.500Q50 25.500 73.300 34.500 73.700 37.500 73 40 50 31.500 27 40 26.300 37.500 26.700 34.500z", c) + f("M26.800 38.500Q50 29.500 73.200 38.500L73 40Q50 31.500 27 40z", "#000", 'opacity=".28"') + ln("M27.500 34.300Q50 25.700 72.500 34.300", "#000", 1, 'opacity=".25"') + [44, 48, 52, 56].map((x) => dot(x, 33, 0.9, "#000", 'opacity=".4"')).join(""),
   beanie: (c) => `<path d="M28 34C25 5 75 5 72 34z" fill="${c}"/><circle cx="50" cy="9" r="5.500" fill="${c}"/><circle cx="50" cy="9" r="5.500" fill="#fff" opacity=".35"/><rect x="25" y="28" width="50" height="11" rx="5.500" fill="${c}"/><rect x="25" y="28" width="50" height="11" rx="5.500" fill="#fff" opacity=".2"/><path d="M34 29v9M42 29v9M50 29v9M58 29v9M66 29v9" stroke="#000" opacity=".16" stroke-width="1.500"/>`,
   phones: (c) => `<path d="M25 45C20 4 80 4 75 45" fill="none" stroke="#2a2f34" stroke-width="5.500"/><path d="M29 26C36 10 64 10 71 26" fill="none" stroke="#fff" opacity=".18" stroke-width="1.500"/><rect x="19" y="37" width="12" height="21" rx="6" fill="${c}"/><rect x="69" y="37" width="12" height="21" rx="6" fill="${c}"/><path d="M23 42v11M77 42v11" stroke="#fff" opacity=".45" stroke-width="2" stroke-linecap="round"/>`,
   visor: (c) => `<path d="M28 31Q50 23 72 31v7H28z" fill="${c}"/><path d="M26 37h48q8 6 4 9Q50 36 22 46q-4-3 4-9z" fill="${c}"/>${shade("M26 37h48q8 6 4 9Q50 36 22 46q-4-3 4-9z")}`,
@@ -46,7 +56,24 @@ const HEAD = {
   propeller: () => f("M27 35C25 9 40 8 50 9V29Q38 29 27 35z", "#d93a3a") + f("M73 35C75 9 60 8 50 9V29q12 0 23 6z", "#2f7de0") + f("M39 31C38 14 46 9 50 9s12 5 11 22Q50 28 39 31z", "#f4bf3a") + f("M27 35Q50 24 73 35l6 4Q50 30 21 39z", "#22a565") + ln("M50 9V4",DARK,2) + f("M50 4Q40-3 33 1q4 6 17 3zM50 4q10 5 17 2-3-7-17-2z", "#ff7d66"),
   bow: c => `<g transform="translate(13 3) rotate(12 50 13)">` + f("M50 13L36 5q-3 8 0 16zM50 13l14-8q3 8 0 16z",c) + shade("M50 13l-9-3v6zM50 13l9-3v6z",.25) + `<rect x="46.500" y="9" width="7" height="8" rx="2.500" fill="${c}"/><rect x="46.500" y="9" width="7" height="8" rx="2.500" fill="#fff" opacity=".25"/></g>`,
 };
+// For people who worked out in a certain month.
+const arc = (n, draw) => Array.from({ length: n }, (_, i) => { const t = i / (n - 1); return draw(+(30 + 40 * t).toFixed(1), +(32 - 54 * t * (1 - t)).toFixed(1), i); }).join("");
+Object.assign(HEAD, {
+  party: () => ln("M38 22Q30 34 31 47M62 22Q70 34 69 47", "#fff", 1, 'opacity=".7"') + f("M36 23L50 0l14 23q-14 6-28 0z", "#7f4fe0") + f("M39.700 17l16.600-6.700 2.800 4.700-21.500 6zM45.500 7.400L50 0l3.500 5.700z", "#ffd75e") + dot(50, 1, 3.2, "#ff5d8f"),
+  hearts: () => ln("M30 30Q50 6 70 30", "#d8324f", 3) + ln("M39 18L35 8M61 18L65 8", "#d8324f", 1.6) + [[34.5, 9], [65.5, 9]].map(([x, y]) => f(`M${x} ${y + 3}l-5-4.700q-1.800-3.300 1-4.800 2.700-1 4 1.600 1.300-2.600 4-1.600 2.800 1.500 1 4.800z`, "#ff4d6d")).join(""),
+  tophat: () => f("M29.500 35L30.500 1q19.500-5 39 0l1 34q-20.500 6-41 0z", "#2a2f34") + f("M29.900 21q20.100 5.500 40.200 0l.3 12q-20.400 6-40.800 0z", "#4b535a") + ln("M35 4.500l-.3 12.500", "#fff", 2, 'opacity=".16"') + f("M20 29.500q30 9 60 0 4 5-1 7.500-29 8-58 0-5-2.500-1-7.500z", "#2a2f34") + ln("M22 32q28 8 56 0", "#fff", 1.2, 'opacity=".18"'),
+  bunny: () => f("M39 22C29 12 29-2 35-2s11 10 10 22z", "#f7f3ef") + f("M61 22C71 12 71-2 65-2S54 8 55 20z", "#f7f3ef") + f("M39.500 18C33 10 33 2 35.500 2s6.500 8 6.500 15z", "#ffb3c7") + f("M60.500 18C67 10 67 2 64.500 2S58 10 58 17z", "#ffb3c7") + ln("M30 31Q50 9 70 31", "#f7f3ef", 3.4),
+  flowers: () => ln("M29 33Q50 8 71 33", "#3f9a5b", 2.4) + arc(7, (x, y, i) => flower(x, y, ["#ff7d9c", "#fff", "#b79be0"][i % 3], 3)),
+  sunhat: () => f("M30 31C30 5 70 5 70 31Q50 25 30 31z", "#f0cf85") + f("M30.300 24Q50 18 69.700 24l.3 7Q50 25 30 31z", "#e0503f") + f("M9 35Q50 15 91 35q3 5-4 5Q50 24 13 40q-7 0-4-5z", "#f0cf85") + shade("M11 37.500Q50 20 89 37.500q0 2.500-2 2.500Q50 24 13 40q-2 0-2-2.500z", 0.12),
+  santa: () => f("M28 32C26 8 50-3 68 5q14 6 17 21l-7 2Q74 19 69 20l3 12z", "#d8302f") + shade("M69 20q-7-7-16-8 11 4 14 20h5z", 0.18) + dot(82, 29, 5.2, "#fff") + `<rect x="24" y="27" width="52" height="12" rx="6" fill="#fff"/>` + ln("M32 34h.1M41 32h.1M50 34h.1M59 32h.1M68 34h.1", "#d8dfe4", 2.2),
+});
 const FACE = {
+  cateye: `<g stroke="#8f2346" stroke-width="2.200" fill="#fff" fill-opacity=".22" stroke-linejoin="round"><path d="M30 38.500l8 2h9.500q1 11-7 11.500-7.500 0-8-9zM70 38.500l-8 2h-9.500q-1 11 7 11.500 7.500 0 8-9z"/><path d="M47.500 43.500q2.500-1.600 5 0" fill="none"/></g>`,
+  star: `<g stroke="#e9c23a" stroke-width="1.700" stroke-linejoin="round" fill="#f7d95c" fill-opacity=".55"><path d="${star(40.5, 46, 9.2)}"/><path d="${star(59.5, 46, 9.2)}"/><path d="M48 45h4" fill="none"/></g>`,
+  pixel: `<g fill="#111"><path d="M30 41h40v3H30zM33 44h13v3H33zM35 47h9v3h-9zM54 44h13v3H54zM56 47h9v3h-9z"/></g><path d="M35 44h3v3h-3zM38 47h3v3h-3zM56 44h3v3h-3zM59 47h3v3h-3z" fill="#fff"/>`,
+  scar: ln("M61 36.500l3.500 16", "#b0554a", 1.6) + ln("M60.500 41l3-.8M62 48l3-.8", "#b0554a", 1.1),
+  goggleup: `<path d="M29 31l42 0v4H29z" fill="#3a4147"/><g fill="#7fd4ff" stroke="${DARK}" stroke-width="2.200"><ellipse cx="41" cy="33" rx="7.500" ry="5.500"/><ellipse cx="59" cy="33" rx="7.500" ry="5.500"/></g><path d="M37 32q2-2.500 5-2.500M55 32q2-2.500 5-2.500" stroke="#fff" stroke-width="1.500" fill="none"/>`,
+  earrings: `<path d="M30.500 53q-3.500 1-3.500 5 0 2.500 2.500 2.500t2.500-2.500z" fill="#f7f3ec" stroke="#8a949c" stroke-width=".8"/><path d="M69.500 53q3.500 1 3.500 5 0 2.500-2.500 2.500t-2.500-2.500z" fill="#f7f3ec" stroke="#8a949c" stroke-width=".8"/>`,
   glasses: `<g fill="#fff" fill-opacity=".22" stroke="${DARK}" stroke-width="2.200"><rect x="32.500" y="39.500" width="15" height="13" rx="5.500"/><rect x="52.500" y="39.500" width="15" height="13" rx="5.500"/><path d="M47.500 45q2.500-2 5 0M32.500 44l-3-1M67.500 44l3-1" fill="none"/></g>`,
   shades: `<path d="M30 40.500h40v3q0 10-9 10t-10-8h-2q-1 8-10 8t-9-10z" fill="${DARK}"/><path d="M35 43h6l-5 7zM55 43h5l-4 6z" fill="#fff" opacity=".35"/>`,
   round: `<g fill="#fff" fill-opacity=".22" stroke="${DARK}" stroke-width="2"><circle cx="40.500" cy="46" r="7.600"/><circle cx="59.500" cy="46" r="7.600"/><path d="M48 45q2-1.800 4 0M33 44.500l-3-1M67 44.500l3-1" fill="none"/></g>`,
@@ -107,8 +134,10 @@ const BACK = {
   plates: `<g fill="none" stroke="var(--k2)" opacity=".45"><circle cx="50" cy="48" r="45" stroke-width="5"/><circle cx="50" cy="48" r="34" stroke-width="2.500"/><circle cx="50" cy="48" r="55" stroke-width="2.500"/></g>`,
   stars: `<g fill="var(--k2)" opacity=".6">${[[12,14,6],[86,18,7],[10,48,4],[92,50,5],[26,4,3.500],[72,4,4],[6,80,5],[95,84,4]].map(a=> `<path d="${star(...a)}"/>`).join("")}</g>`,
 };
-const COVERED = ["cap", "back", "beanie", "helmet", "swim", "bandana", "cowboy", "propeller"], LOW = ["long", "bob", "pony", "braids", "wavy", "dreads"], TALL = ["bun", "afro", "bigcurl"]; // hair that still shows from under a hat
+const COVERED = ["cap", "back", "beanie", "helmet", "swim", "bandana", "cowboy", "propeller", "tophat", "sunhat", "santa"], LOW = ["long", "bob", "pony", "braids", "wavy", "dreads", "bangs", "sidebraid"], TALL = ["bun", "afro", "bigcurl"]; // hair that still shows from under a hat
 const FLAT = { thin: "M29 38v7l2.500-3V36zM71 38v7l-2.500-3V36z", short: "M29 38v7l2.500-3V36zM71 38v7l-2.500-3V36z" };
+for (const k of ["slick", "quiff", "mullet"]) FLAT[k] = FLAT.short;
+for (const k of LOW) FLAT[k] = "M28 36v11l3.500-5 1-7zM72 36v11l-3.500-5-1-7z";
 
 // ---- Faces. Moods that are missing here have the normal eyes or eyebrows ----
 const shut = ln("M38 47q3.500-4 7 0M55 47q3.500-4 7 0", DARK, 2.3), tear = (x, y, k = 1) => `<path transform="translate(${x} ${y}) scale(${k})" d="M0 0q-3.400 5 0 6.800 3.400-1.800 0-6.800z" fill="#6cc4ff"/>`, drop = tear(68.5, 33, 1.1);
@@ -140,6 +169,21 @@ const MOUTH = {
   cry: open("M43.500 62.500q0-6.500 6.500-6.500t6.500 6.500q-6.500-2.600-13 0z") + tear(37.8, 50) + tear(62.2, 50) + tear(36.3, 58, 0.7) + tear(63.7, 58, 0.7),
 };
 // Everything around the eyes. shut: a closed eye on the right has none.
+// Every shape in every color. s is 1 for the left one and -1 for the right one, c the color, nothing for dark.
+const white = (x, a, b) => `<ellipse cx="${x}" cy="46" rx="${a}" ry="${b}" fill="#fff" stroke="${DARK}" stroke-width="1.100"/>`;
+const ball = (x, y, r, c) => (c ? dot(x, y, r + 0.2, c) + dot(x, y, r * 0.55, DARK) : dot(x, y, r, DARK)) + dot(x + 0.8, y - 0.9, 0.8, "#fff");
+const dark = (x, a, b, c) => `<ellipse cx="${x}" cy="46" rx="${a}" ry="${b}" fill="${DARK}"/>${c ? `<ellipse cx="${x}" cy="${46 + b * 0.42}" rx="${a * 0.62}" ry="${b * 0.42}" fill="${c}"/>` : ""}`;
+const SHAPES = {
+  plain: (x, s, c) => `<ellipse cx="${x}" cy="46" rx="${c ? 2.8 : 2.5}" ry="${c ? 3.2 : 2.9}" fill="${DARK}"/>` + (c ? dot(x, 46.2, 2, c) + dot(x, 46.2, 1, DARK) : "") + dot(x + 0.9, 45, 0.9, "#fff"),
+  big: (x, s, c) => dark(x, 3.2, 3.8, c) + dot(x + 1.1, 44.6, 1.2, "#fff") + (c ? "" : dot(x - 1, 47.6, 0.6, "#fff")),
+  round: (x, s, c) => white(x, 4.5, 4.5) + ball(x, 46.2, 2.5, c),
+  half: (x, s, c, k) => white(x, 4.4, 4) + ball(x, 47, 2.2, c) + f(`M${x - 5.2} 46a5.200 4.800 0 0 1 10.400 0z`, k) + ln(`M${x - 4.7} 45.900h9.400`, DARK, 1.5),
+  starry: (x, s, c) => dark(x, 3.9, 4.4, c) + f(star(x + 0.5, 44.7, 2.1), "#fff") + (c ? "" : dot(x - 1.3, 48.2, 0.7, "#fff")),
+};
+const WIDE = (d, closed) => ({ // for eyes that are bigger than the plain ones
+  lash: ln([[41.5, 1], [58.5, -1]].slice(0, closed ? 1 : 2).map(([x, s]) => `M${x - 3.6 * s} 43.400l${-2.4 * s}-1.800M${x - 1.8 * s} 42.200l${-1.3 * s}-2.400M${x - 4.5 * s} 45.300l${-2.6 * s}-.500`).join(""), DARK, 1.4),
+  liner: ln(`M36.600 45.500q4.600-6 9.400 .2M36.600 45.500l-2.800-2.700${closed ? "" : "M63.400 45.500q-4.600-6-9.400 .2M63.400 45.500l2.800-2.700"}`, DARK, 1.8), sleepy: "",
+});
 const LIDS = (k, d, closed) => ({
   lash: ln(`M39.600 44.300l-3.200-1.700M39 46.200l-3.300-.3M40.800 43.100l-1.900-2.300${closed ? "" : "M60.400 44.300l3.200-1.700M61 46.200l3.300-.3M59.200 43.100l1.900-2.300"}`, DARK, 1.5),
   sleepy: f(`M38 45.600v-3.200h7v3.200z${closed ? "" : "M55 45.600v-3.200h7v3.200z"}`, k) + ln(`M38.200 45.600h6.600${closed ? "" : "M55.200 45.600h6.600"}`, DARK, 1.7),
@@ -152,9 +196,9 @@ const BEARD = (h, hi) => ({
   stubble: f("M30.500 48a19.500 20.500 0 0 0 39 0q-3 7-9 5-10.500-3-21 0-6 2-9-5z", h, 'opacity=".32"'), beard: f("M29.500 44v4a20.500 21.500 0 0 0 41 0v-4q-2 10-9 8-11.500-4-23 0-7 2-9-8z", h),
   stache: f("M50 52.500q-9-2-12.500 4 7 1.500 12.500-1.500 5.500 3 12.500 1.500-3.500-6-12.500-4z", h),
   goatee: f("M50 51.800q-6.500-1.600-10 2.200-2.600 3.200-1.400 8.500 1.600 6 6.400 9 3.400 2.200 5 3.700 1.600-1.500 5-3.700 4.800-3 6.400-9 1.200-5.300-1.400-8.500-3.500-3.800-10-2.200zM42.300 56q7.700-3 15.400 0 .5 7-7.700 7t-7.700-7z", h, 'fill-rule="evenodd"') + ln("M45.500 67l2 3M50 66.500v4.500M54.500 67l-2 3", hi, 1.1, 'opacity=".55"'),
-  long: f("M29.500 44v6C30 66 38 82 50 90 62 82 70 66 70.500 50v-6q-2 10-9 8-11.500-4-23 0-7 2-9-8z",h) + ln("M42 68q2 8 6 14M58 68q-2 8-6 14",hi,1.600,'opacity=".6"'),
+  long: f("M29.500 44v6C29 62 29.500 72 33.500 79 36 84 40 83.500 42.500 86.500 46 89.500 54 89.500 57.500 86.500 60 83.500 64 84 66.500 79 70.500 72 71 62 70.500 50v-6q-2 10-9 8-11.500-4-23 0-7 2-9-8z", h) + ln("M36 65q0 7 3 13M43.500 70q.5 7 2.500 12M56.500 70q-.5 7-2.500 12M64 65q0 7-3 13", hi, 1.6, 'opacity=".55"'),
   handle: f("M50 52q-7-2-11 2-4 3-7-1 0 7 7 6 6 0 11-4 5 4 11 4 7 1 7-6-3 4-7 1-4-4-11-2z",h),
-  soul: f("M47.500 61h5l-2.500 6z",h),
+  soul: f("M46.300 61.300q1.900.9 3.700.2 1.800.7 3.700-.2.700 2.700-.9 4.700-1.300 1.700-2.800 2.800-1.500-1.100-2.800-2.800-1.600-2-.9-4.700z", h) + ln("M48.300 63.200l.6 2.400M51.700 63.200l-.6 2.400", hi, 0.9, 'opacity=".6"'),
   walrus: f("M50 50.500q-11-2-14 9 7 3 14-1 7 4 14 1-3-11-14-9z",h) + ln("M44 54l-2 4M50 53v4M56 54l2 4",hi,1.200,'opacity=".7"'),
   none: "",
 });
@@ -162,8 +206,9 @@ const BEARD = (h, hi) => ({
 // bare: without the round picture's background, for standing on a banner.
 export function person(text, bare = false) {
   const m = charOf(text), [k, d] = SKIN[m.skin], [h, hi] = HAIR[m.hairc], c = WEAR[m.wear], g = WEAR[m.gearc], [behind, front, strand] = CUT[m.hair], hat = COVERED.includes(m.head), wink = m.mood === "wink";
-  const eyes = EYES[m.mood] ?? `<ellipse cx="41.500" cy="46" rx="2.500" ry="2.900" fill="${DARK}"/>` + dot(42.4, 45, 0.9, "#fff") + (wink ? ln("M55 46.500q3.500-3 7 0", DARK, 2.2) : `<ellipse cx="58.500" cy="46" rx="2.500" ry="2.900" fill="${DARK}"/>` + dot(59.4, 45, 0.9, "#fff"));
-  const lids = EYES[m.mood] && ["lash", "sleepy", "liner"].includes(m.eyes) ? "" : LIDS(k, d, wink)[m.eyes] ?? "";
+  const own = m.shape !== "plain" || m.iris !== "plain", mood = own && ["angry", "yell", "locked", "bored", "nervous"].includes(m.mood) ? null : EYES[m.mood], tint = (i) => (m.iris === "odd" ? [IRIS.blue, IRIS.brown][i] : IRIS[m.iris]);
+  const eye = (x, i) => SHAPES[m.shape](x, i ? -1 : 1, tint(i), k), eyes = mood ?? eye(41.5, 0) + (wink ? ln("M55 46.500q3.500-3 7 0", DARK, 2.2) : eye(58.5, 1));
+  const lids = mood && ["lash", "sleepy", "liner"].includes(m.eyes) ? "" : (m.shape !== "plain" ? WIDE(d, wink)[m.eyes] : null) ?? LIDS(k, d, wink)[m.eyes] ?? "";
   const brows = ln(BROWS[m.mood] ?? "M37 40.500q4-2 8 0M63 40.500q-4-2-8 0", m.hair === "none" && m.hairc === "gray" ? d : h, m.eyes === "thick" ? 4 : 2.2);
   // A full beard hides the mouth, so that's drawn in the color of the skin. Mustaches go on top of it.
   const beard = BEARD(h, hi)[m.beard], over = ["stache", "handle", "walrus"].includes(m.beard), mouth = ["beard", "long"].includes(m.beard) ? MOUTH[m.mood].replaceAll(`stroke="${DARK}"`, `stroke="${k}"`) : MOUTH[m.mood];
@@ -172,6 +217,6 @@ export function person(text, bare = false) {
     ${TOP[m.top](c, k, d)}<circle cx="29.500" cy="47" r="5" fill="${k}"/><circle cx="70.500" cy="47" r="5" fill="${k}"/><path d="M28.500 45q2 1 1 4M71.500 45q-2 1-1 4" stroke="${d}" stroke-width="1.400" fill="none" stroke-linecap="round"/>
     <path d="M30 37a20 21 0 0 1 40 0v11C70 60 61 69 50 69S30 60 30 48z" fill="${k}"/><circle cx="36.500" cy="53" r="3.600" fill="#e8593f" opacity="${m.mood === "angry" || m.mood === "yell" ? ".34" : ".16"}"/><circle cx="63.500" cy="53" r="3.600" fill="#e8593f" opacity="${m.mood === "angry" || m.mood === "yell" ? ".34" : ".16"}"/>
     ${over ? "" : beard}${eyes}${lids}${brows}<path d="M50 48.500q2 2.500-.5 3" fill="none" stroke="${d}" stroke-width="1.700" stroke-linecap="round"/>${mouth}${over ? beard : ""}
-    ${front && (!hat || LOW.includes(m.hair)) ? `<path d="${front}" fill="${h}"/>${strand && !hat ? `<path d="${strand}" fill="none" stroke="${hi}" stroke-width="2.200" stroke-linecap="round"/>` : ""}` : hat && FLAT[m.hair] ? `<path d="${FLAT[m.hair]}" fill="${h}"/>` : ""}
+    ${front && !hat ? `<path d="${front}" fill="${h}"/>${strand && !hat ? `<path d="${strand}" fill="none" stroke="${hi}" stroke-width="2.200" stroke-linecap="round"/>` : ""}` : hat && FLAT[m.hair] ? `<path d="${FLAT[m.hair]}" fill="${h}"/>` : ""}
     ${FACE[m.face] ?? ""}${m.head === "none" ? "" : HEAD[m.head](g, m.hair === "none" ? k : h)}${NECK[m.neck] ?? ""}</svg>`;
 }

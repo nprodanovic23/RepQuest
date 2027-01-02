@@ -5,7 +5,7 @@ const full = Object.assign(document.createElement("dialog"), { id: "full" });
 document.body.append(full);
 const buzz = (p) => navigator.vibrate?.(p);
 let stop = null, awake = null;
-full.addEventListener("close", () => { stop?.(); stop = null; awake?.release?.().catch(() => {}); awake = null; full.innerHTML = ""; });
+full.addEventListener("close", () => { endRest?.(); stop?.(); stop = null; awake?.release?.().catch(() => {}); awake = null; full.innerHTML = ""; });
 async function open(html, color) {
   full.dataset.theme = "dark"; full.dataset.accent = document.documentElement.dataset.accent;
   full.innerHTML = html; full.firstElementChild.dataset.color = color || "green";
@@ -19,11 +19,46 @@ export const isFull = () => full.open;
 const pad = (n) => String(n).padStart(2, "0");
 export const clock = (ms) => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600); return `${h ? `${h}:${pad(Math.floor(s / 60) % 60)}` : Math.floor(s / 60)}:${pad(s % 60)}`; };
 const $ = (s) => full.querySelector(s);
-const top = (title, goal) => `<div class="cap"><span>${title}<b>${goal}</b></span><button type="button" class="icon" data-x aria-label="Close">${icon.close}</button></div>`;
+const top = (title, goal) => `<div class="cap"><span>${title}<b>${goal}</b></span><button type="button" class="restbtn" data-rest>Rest</button><button type="button" class="icon" data-x aria-label="Close">${icon.close}</button></div>`;
+
+// ---- The rest between two sets: counts down on top of the stopwatch or the counter, which keep what they have ----
+const RESTS = [30, 60, 90, 120, 180];
+let tone = null;
+const beep = (hz, sec) => { try { const o = tone.createOscillator(), g = tone.createGain(); o.frequency.value = hz; g.gain.setValueAtTime(0.25, tone.currentTime); g.gain.exponentialRampToValueAtTime(0.001, tone.currentTime + sec); o.connect(g).connect(tone.destination); o.start(); o.stop(tone.currentTime + sec); } catch { /* no sound on this phone */ } };
+let endRest = null;
+function rest(set) {
+  endRest?.();
+  // Phones only allow sound that starts with a tap, and this is one.
+  try { tone ??= new AudioContext(); tone.resume?.(); } catch { tone = null; }
+  const stored = Number(localStorage.getItem("rest")), box = Object.assign(document.createElement("div"), { className: "resting" }), q = (s) => box.querySelector(s);
+  let long = RESTS.includes(stored) ? stored : 60, ends = 0, total = 0, last = -1, timer = 0;
+  box.innerHTML = `<div class="full"><div class="cap"><span>Rest<b>After set ${set}</b></span><button type="button" class="icon" data-off aria-label="Back">${icon.close}</button></div>
+    <div class="ringbox"><svg viewBox="0 0 200 200" aria-hidden="true"><circle class="rt" cx="100" cy="100" r="88" pathLength="60"/><circle class="rr" cx="100" cy="100" r="88" pathLength="100"/></svg><span class="mid2" role="timer"><span class="num" data-left></span></span></div>
+    <div class="restpick" role="group" aria-label="How long">${RESTS.map((s) => `<button type="button" class="plain" data-sec="${s}">${clock(s * 1000)}</button>`).join("")}</div>
+    <div class="pair"><button type="button" class="plain" data-more>+15 sec</button><button type="button" class="main" data-off>Skip</button></div></div>`;
+  full.append(box);
+  const close = endRest = () => { clearInterval(timer); endRest = null; box.remove(); full.querySelector("[data-tap], [data-go]")?.focus(); };
+  const draw = () => {
+    const ms = Math.max(0, ends - Date.now()), left = Math.ceil(ms / 1000);
+    q(".rr").style.cssText = `stroke-dasharray:${(ms / total) * 100} 200;opacity:${ms ? 1 : 0}`;
+    if (left === last) return;
+    last = left; q("[data-left]").textContent = left ? clock(left * 1000) : "Go!";
+    if (left && left <= 3) { buzz(40); beep(660, 0.12); }
+    if (!left) { clearInterval(timer); buzz([120, 80, 120, 80, 240]); beep(990, 0.6); q("[data-more]").hidden = true; q(".pair").classList.add("solo"); q(".main").textContent = `Start set ${set + 1}`; box.classList.add("over"); }
+  };
+  const start = (sec) => { clearInterval(timer); long = sec; total = sec * 1000; ends = Date.now() + total; last = -1; box.classList.remove("over"); q("[data-more]").hidden = false; q(".pair").classList.remove("solo"); q(".main").textContent = "Skip"; for (const b of box.querySelectorAll("[data-sec]")) b.setAttribute("aria-pressed", Number(b.dataset.sec) === long); timer = setInterval(draw, 100); draw(); };
+  box.onclick = (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if ("off" in b.dataset) return close();
+    if (b.dataset.sec) { localStorage.setItem("rest", b.dataset.sec); return start(Number(b.dataset.sec)); }
+    ends += 15000; total = Math.max(total, ends - Date.now()); draw();
+  };
+  start(long); q(".main").focus();
+}
 
 // goal and done are in seconds, per is how many seconds one unit has. save gets the time from this round, in units, and returns false if it didn't work.
 export function stopwatch({ title, color, goal, done, unit, per, save }) {
-  let mode = "idle", began = 0, ms = 0, timer = 0, round = -1;
+  let sets = 0, mode = "idle", began = 0, ms = 0, timer = 0, round = -1;
   open(`<div class="full watch idle">${top(title, `Goal ${clock(goal * 1000)}${done ? `, ${clock(done * 1000)} done` : ""}`)}
     <button type="button" class="ringbox" data-go aria-label="Start or stop"><svg viewBox="0 0 200 200" aria-hidden="true"><circle class="rt" cx="100" cy="100" r="88" pathLength="60"/><circle class="ru" cx="100" cy="100" r="88"/><circle class="rg" cx="100" cy="100" r="88" pathLength="100"/><circle class="rf" cx="100" cy="100" r="88" pathLength="100"/></svg>
       <span class="mid2" aria-live="off"><span class="num" data-t>0:00</span><span class="cs num" data-cs>.00</span></span></button>
@@ -54,6 +89,7 @@ export function stopwatch({ title, color, goal, done, unit, per, save }) {
     timer = setInterval(() => { if (--n) { put("[data-t]", String(n)); buzz(30); } else run(); }, 1000);
   };
   stop = () => clearInterval(timer);
+  $("[data-rest]").onclick = () => rest(++sets);
   $("[data-go]").onclick = tap; $("[data-x]").onclick = () => full.close();
   $("[data-again]").onclick = () => { ms = 0; round = -1; $("[data-end]").hidden = true; go("idle"); show(); put("[data-hint]", "Tap to start"); };
   show(); $("[data-go]").focus();
@@ -62,7 +98,7 @@ export function stopwatch({ title, color, goal, done, unit, per, save }) {
 // most: counting stops there, for challenges where nobody can do more than the goal.
 // The whole screen counts, with as many fingers as you like. Only touches almost at the same moment are one, because that's one hand landing with several fingers.
 export function counter({ title, color, goal, done, unit, save, most = Infinity }) {
-  let n = 0, last = 0, pace = 0;
+  let n = 0, last = 0, pace = 0, sets = 0;
   const blocks = Math.min(30, Math.max(1, Math.ceil(goal)));
   open(`<div class="full taps">${top(title, `Goal ${goal}${done ? `, ${done} done` : ""}`)}<span class="fill1"></span><span class="fill2"></span>
     <button type="button" class="pad" data-tap aria-label="Count one"><span class="num huge" data-n>0</span></button>
@@ -84,6 +120,7 @@ export function counter({ title, color, goal, done, unit, save, most = Infinity 
     last = now; n++; const at = done + n; buzz(at === goal ? [60, 50, 120] : 14); draw();
   };
   $("[data-tap]").onkeydown = (e) => { if ([" ", "Enter"].includes(e.key) && !e.repeat) { e.preventDefault(); if (done + n < most) n++; draw(); } };
+  $("[data-rest]").onclick = () => { last = 0; rest(++sets); }; // the pause isn't part of the pace
   $("[data-less]").onclick = () => { n = Math.max(0, n - 1); draw(); };
   $("[data-x]").onclick = () => full.close();
   $("[data-log]").onclick = async (e) => { e.currentTarget.disabled = true; if ((await save(n)) !== false) full.close(); else draw(); };

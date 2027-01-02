@@ -1,11 +1,11 @@
 import { b64, unb64, makeKeys, sendPush } from "./push.js";
 import {
-  cleanUnit, COLORS, ICONS, iconName, EARN, SHOP, SABOTAGE, FLAMES, SECRET, EXERCISES, ACHIEVEMENTS, XP, BANNERS, FRAMES, HUES, lookOf, flamePrice, PERMS, permsOf, cleanPerms, can, slotsOf, goodChar, gearOf, lockedGear, changesFrom, addDays, daysBetween, monday, isActive, inUnits, breakClash, isRest, goalOn, cleanMix, unitFor, unitOn, surprise,
-  adjust, payable, owed, expired, effort, boost, level, tokenRules, playRules, cleanTokens, cleanPlay, priceOf, payFor, cleanBonus, bonusOn, bonusRules, cleanBonusWhen, NONE, breakRules, cleanBreaks, allPauses, forUser, nextPause, breaksLeft, pauseOn, isEvent, mostOn, maySkip, eventOf, leastShare, sharedXp, perfectMonths, perfectYear, MEDAL, YEAR_FLAME, run, challengeRun, bestRun,
+  cleanUnit, COLORS, ICONS, iconName, EARN, SHOP, SABOTAGE, FLAMES, SECRET, EXERCISES, poolOf, ACHIEVEMENTS, XP, BANNERS, FRAMES, HUES, lookOf, flamePrice, permsOf, cleanPerms, can, slotsOf, goodChar, gearOf, lockedGear, changesFrom, addDays, daysBetween, monday, isActive, inUnits, breakClash, isRest, goalOn, cleanMix, unitFor, unitOn, surprise,
+  adjust, payable, owed, expired, effortOn, boost, level, tokenRules, playRules, cleanTokens, cleanPlay, priceOf, payFor, cleanBonus, bonusOn, bonusRules, cleanBonusWhen, NONE, breakRules, sidesOf, teamScores, charOf, charText, cleanBreaks, allPauses, forUser, nextPause, breaksLeft, pauseOn, isEvent, mostOn, maySkip, eventOf, leastShare, sharedXp, perfectMonths, perfectYear, MEDAL, YEAR_FLAME, run, challengeRun, bestRun,
 } from "../public/rules.js";
 import { rude } from "./words.js";
 
-const SCHEMA = "16"; // raise this when TABLES or COLUMNS change
+const SCHEMA = "17"; // raise this when TABLES or COLUMNS change
 const BEFORE15 = `(SELECT CAST(v AS INTEGER) FROM config WHERE k = 'schema') < 15`;
 const CHEAPER = [['"pixel":20', '"pixel":5'], ['"ice":40', '"ice":8'], ['"bolt":60', '"bolt":12'], ['"ghost":60', '"ghost":12'], ['"skull":90', '"skull":18'], ['"dragon":150', '"dragon":25']].flatMap(([was, now]) => [",", "}"].map((end) => [was + end, now + end]))
   .concat([['"light":5,"skip":12,"rescue":20,"guard":4,"shield":8,"heavy":6,"fog":4,"duck":3', '"light":5,"skip":12,"rescue":15,"guard":3,"heavy":5,"fog":3,"duck":2']]);
@@ -103,7 +103,9 @@ const COLUMNS = {
     cal: "TEXT NOT NULL DEFAULT ''" }, // the calendar: everything, off, or the challenges left out of it, like ",4,5,". toured: 0 until a new person has seen or skipped the tour
   friends: { since: "TEXT NOT NULL DEFAULT ''", seen: "INTEGER NOT NULL DEFAULT 0", mute: "INTEGER NOT NULL DEFAULT 0" },
   prefs: { room: "INTEGER NOT NULL DEFAULT 0", chat: "INTEGER NOT NULL DEFAULT 1" }, // the last message of the challenge's chat this person has read, and whether new ones send a notification
-  challenges: { shared: "INTEGER NOT NULL DEFAULT 0", won: "TEXT NOT NULL DEFAULT ''", // a shared goal: everyone fills one big number together until the last day. won: the day they got there
+  weeks: { team: "TEXT NOT NULL DEFAULT ''" }, // everyone on the team that won, like ",2,5,"
+  challenges: { teams: "TEXT NOT NULL DEFAULT ''", // two teams, see sidesOf in rules.js. Empty is off
+    shared: "INTEGER NOT NULL DEFAULT 0", won: "TEXT NOT NULL DEFAULT ''", // a shared goal: everyone fills one big number together until the last day. won: the day they got there
     step: "REAL NOT NULL DEFAULT 0", cap: "REAL NOT NULL DEFAULT 0", step_every: "INTEGER NOT NULL DEFAULT 1", week_mix: "TEXT NOT NULL DEFAULT ''", rest_every: "INTEGER NOT NULL DEFAULT 0",
     rest_days: "TEXT NOT NULL DEFAULT ''", ends: "TEXT NOT NULL DEFAULT ''", h2h: "TEXT NOT NULL DEFAULT ''", // the day head-to-head was switched on
     icon: "TEXT NOT NULL DEFAULT ''", color: "TEXT NOT NULL DEFAULT ''", stake: "TEXT NOT NULL DEFAULT ''",
@@ -279,7 +281,13 @@ async function addMember(env, c, id, today, most = MOST) {
     env.DB.prepare(`DELETE FROM waits WHERE challenge = ?1 AND user = ?2 AND EXISTS (SELECT 1 FROM joins WHERE challenge = ?1 AND user = ?2)`).bind(c.id, id),
     env.DB.prepare(`UPDATE challenges SET asked = CASE WHEN replace(asked, ?2, ',') = ',' THEN '' ELSE replace(asked, ?2, ',') END WHERE id = ?1 AND asked LIKE '%' || ?2 || '%' AND members LIKE '%' || ?2 || '%'`).bind(c.id, mark),
   ]);
+  if (added.meta.changes && c.teams) await saveSides(env, c.id);
   return !!added.meta.changes;
+}
+// Writes down which team everyone is on, so nobody changes sides when more people join.
+async function saveSides(env, id) {
+  const c = await env.DB.prepare(`SELECT * FROM challenges WHERE id = ?`).bind(id).first();
+  if (c?.teams) await env.DB.prepare(`UPDATE challenges SET teams = ? WHERE id = ? AND teams != ''`).bind(JSON.stringify(sidesOf(c, [c.owner, ...idList(c.members)])), id).run();
 }
 // Takes someone out. An open suggestion may now have all the answers it needs.
 async function takeOut(env, c, id, today, block = false) {
@@ -344,20 +352,23 @@ const buys = `(SELECT COUNT(*) FROM ledger l JOIN perks p ON p.ref = l.ref WHERE
 // ---- XP and achievements ----
 async function stats(env, id, tz) {
   const [h, m] = localNow(tz).time.split(":").map(Number), shift = ((h * 60 + m - Math.floor(Date.now() / 60000)) % 1440 + 1440) % 1440; // minutes ahead of UTC
-  const unit = `(CASE WHEN p.unit != '' THEN p.unit ELSE c.unit END)`, sum = (u, name) => `COALESCE(SUM(CASE WHEN ${unit} = '${u}' THEN p.amount END), 0) ${name}`;
-  const [a, b, c, d, e] = (await env.DB.batch([
+  const event = `c.owner = 0 AND c.removed = 0 AND p.done = 1`, unit = `(CASE WHEN p.unit != '' THEN p.unit ELSE c.unit END)`, sum = (u, name) => `COALESCE(SUM(CASE WHEN ${unit} = '${u}' THEN p.amount END), 0) ${name}`;
+  const [a, b, c, d, e, months] = (await env.DB.batch([
     env.DB.prepare(`SELECT COUNT(CASE WHEN p.done = 1 THEN 1 END) finishes, ${sum("reps", "reps")}, ${sum("km", "km")}, ${sum("steps", "steps")}, ${sum("min", "min")}, ${sum("sec", "sec")}, ${sum("hours", "hours")}, ${sum("m", "m")}, ${sum("miles", "miles")}, ${sum("yards", "yards")},
       COALESCE(MAX(CASE WHEN c.shared = 0 THEN p.amount / (CASE WHEN p.goal > 0 THEN p.goal ELSE c.target END) END), 0) over, COUNT(CASE WHEN p.done = 1 AND c.random > 0 THEN 1 END) surprises,
+      COUNT(CASE WHEN ${event} THEN 1 END) evdays, COALESCE(MAX(CASE WHEN ${event} THEN p.goal END), 0) evtop, COALESCE(SUM(CASE WHEN ${event} THEN p.amount END), 0) evsum,
       COUNT(DISTINCT CASE WHEN p.done = 1 THEN p.challenge END) kinds, COUNT(CASE WHEN p.done = 1 AND p.done_at > 0 AND (p.done_at / 60000 + ${shift}) % 1440 BETWEEN 240 AND 479 THEN 1 END) mornings
       FROM progress p JOIN challenges c ON c.id = p.challenge WHERE p.user = ?`).bind(id),
-    env.DB.prepare(`SELECT COUNT(CASE WHEN winner = ?1 THEN 1 END) wins, COUNT(CASE WHEN loser = ?1 AND shielded = 0 THEN 1 END) losses FROM weeks WHERE ?1 IN (winner, loser)`).bind(id),
+    env.DB.prepare(`SELECT COUNT(CASE WHEN winner = ?1 OR team LIKE '%,' || CAST(?1 AS INTEGER) || ',%' THEN 1 END) wins, COUNT(CASE WHEN loser = ?1 AND shielded = 0 THEN 1 END) losses FROM weeks WHERE ?1 IN (winner, loser) OR team LIKE '%,' || CAST(?1 AS INTEGER) || ',%'`).bind(id),
     env.DB.prepare(`SELECT COUNT(CASE WHEN user = ?1 AND kind = 'rescue' THEN 1 END) rescues, COUNT(CASE WHEN user = ?1 AND kind = 'bonus' THEN 1 END) extras, COUNT(CASE WHEN user = ?1 AND kind = 'paid' THEN 1 END) paid,
       COUNT(CASE WHEN user = ?1 AND kind IN ('heavy', 'fog', 'duck', 'horn') THEN 1 END) sent, COUNT(CASE WHEN who = ?1 AND status = 'blocked' THEN 1 END) blocked FROM perks WHERE user = ?1 OR who = ?1`).bind(id),
     env.DB.prepare(`SELECT COUNT(CASE WHEN kind = 'perfect' THEN 1 END) perfect, COUNT(CASE WHEN kind = 'first' THEN 1 END) firsts, COUNT(CASE WHEN kind = 'record' THEN 1 END) records, COUNT(CASE WHEN kind = 'pot' THEN 1 END) bets FROM ledger WHERE user = ?`).bind(id),
     env.DB.prepare(`SELECT (SELECT COUNT(*) FROM friends WHERE a = ?1) friends, (SELECT COUNT(*) FROM users u JOIN friends f ON f.a = ?1 AND f.b = u.id WHERE u.invited_by = ?1) invited,
-      (SELECT chars FROM users WHERE id = ?1) chars, (SELECT COUNT(*) FROM xp WHERE user = ?1 AND kind = 'shared') shared, COALESCE((SELECT MAX(n) FROM (SELECT COUNT(*) n FROM joins j JOIN challenges c ON c.id = j.challenge WHERE c.owner = ?1 AND j.user != ?1 GROUP BY c.id)), 0) crew`).bind(id),
+      (SELECT chars FROM users WHERE id = ?1) chars, (SELECT COUNT(*) FROM xp WHERE user = ?1 AND kind = 'shared') shared, (SELECT COUNT(*) FROM xp WHERE user = ?1 AND kind = 'medal' AND LENGTH(ref) = 7) evmonths, COALESCE((SELECT MAX(n) FROM (SELECT COUNT(*) n FROM joins j JOIN challenges c ON c.id = j.challenge WHERE c.owner = ?1 AND j.user != ?1 GROUP BY c.id)), 0) crew`).bind(id),
+    // The best each calendar month has ever been, like {"10": 14}.
+    env.DB.prepare(`SELECT json_group_object(m, n) list FROM (SELECT CAST(substr(ym, 6) AS INTEGER) m, MAX(n) n FROM (SELECT substr(day, 1, 7) ym, COUNT(DISTINCT day) n FROM progress WHERE user = ? AND done = 1 GROUP BY ym) GROUP BY m)`).bind(id),
   ])).map((r) => r.results[0]);
-  return { ...a, km: a.km + a.m / 1000 + a.miles * 1.609 + a.yards / 1094, minutes: a.min + a.sec / 60 + a.hours * 60, ...b, ...c, ...d, ...e, surprises: a.surprises + c.extras, own: !!e.chars.replaceAll("|", "") };
+  return { ...a, km: a.km + a.m / 1000 + a.miles * 1.609 + a.yards / 1094, minutes: a.min + a.sec / 60 + a.hours * 60, ...b, ...c, ...d, ...e, surprises: a.surprises + c.extras, months: JSON.parse(months.list ?? "{}"), own: !!e.chars.replaceAll("|", "") };
 }
 // Hands out what has just been reached. Something reached today by a slip of the finger is taken back when it's corrected.
 async function award(env, me, today, extra) {
@@ -368,7 +379,7 @@ async function award(env, me, today, extra) {
     if (test(s)) {
       if (got.has(id)) continue;
       fresh.push({ id, icon, name, xp: amount });
-    } else if (got.get(id) === today && /^(reps|km|steps|hours|over|triple|first|ten|fifty|cent|thousand)/.test(id)) work.push(env.DB.prepare(`DELETE FROM xp WHERE user = ? AND kind = 'ach' AND ref = ?`).bind(me.id, id));
+    } else if (got.get(id) === today && /^(reps|km|steps|hours|over|triple|first|ten|fifty|cent|thousand|ev)/.test(id)) work.push(env.DB.prepare(`DELETE FROM xp WHERE user = ? AND kind = 'ach' AND ref = ?`).bind(me.id, id));
   }
   if (fresh.length) work.push(env.DB.prepare(`INSERT OR IGNORE INTO xp SELECT ?1, 'ach', json_extract(value, '$.id'), ?2, json_extract(value, '$.xp') FROM json_each(?3)`).bind(me.id, today, JSON.stringify(fresh.map(({ id, xp }) => ({ id, xp }))))); // all in one, because a request can only ask the database 50 times
   if (work.length) await env.DB.batch(work);
@@ -422,10 +433,13 @@ function readRules(body, running = false, old = {}) {
   const tokens = cleanTokens(daily ? body.tokens ?? {} : {}), play = JSON.parse(cleanPlay(daily ? body.play ?? {} : {}));
   if (!JSON.parse(tokens).on) play.sab = 0; // sabotage is paid for with tokens
   if (!daily) play.bets = 0;
-  return { length, rules: { target, unit, step, cap, step_every: pace, week_mix: mix, rest_every: every, rest_days: days, stack_days: stack, stack_rate: rate, extra, bonus, bonus_when: when, breaks: cleanBreaks(daily ? body.breaks : {}), random, pool: customs && Array.isArray(body.pool) && !pool.length ? NONE : pool.length < Object.keys(EXERCISES).length ? pool.join(",") : "", customs, tokens, play: JSON.stringify(play) } };
+  return { length, rules: { target, unit, step, cap, step_every: pace, week_mix: mix, rest_every: every, rest_days: days, stack_days: stack, stack_rate: rate, extra, bonus, bonus_when: when, breaks: cleanBreaks(daily ? body.breaks : {}), random, pool: customs && Array.isArray(body.pool) && !pool.length ? NONE : poolOf(pool), customs, tokens, play: JSON.stringify(play) } };
 }
 const lastDay = (from, length) => (length ? addDays(from, length - 1) : "");
 const goalText = (c, day, system) => (c.random ? "A surprise exercise every day" : `${said(goalOn(c, day), c.unit, system)}${c.daily ? " a day" : ""}`);
+// Someone who joined partway through the week doesn't compete until the next one.
+// In a challenge's very first week there's a day's grace to answer the invitation.
+const lateFor = (c, joined, week) => joined > (c.day > week ? addDays(c.day, 1) : week);
 // The day someone's own part in a challenge began.
 const startFor = (c, joined) => [c.day, c.stack_from, joined ?? ""].sort().at(-1);
 
@@ -444,6 +458,7 @@ async function applyEdit(env, c, data, today) {
   }
   if (next.stack_days && !c.stack_days) next.stack_from = today;
   if ("h2h" in next) next.h2h = next.h2h ? c.h2h || today : "";
+  if ("teams" in next) next.teams = next.teams ? c.teams || JSON.stringify(sidesOf(c, [c.owner, ...idList(c.members)])) : "";
   const keys = Object.keys(next);
   if (keys.length) await env.DB.prepare(`UPDATE challenges SET ${keys.map((k) => `${k} = ?`).join(", ")} WHERE id = ?`).bind(...Object.values(next), c.id).run();
 }
@@ -495,7 +510,7 @@ function outline(c, day) {
   const x = c.random ? surprise(c, day) : null;
   return {
     id: c.id, owner: c.owner, title: c.title, unit: x?.unit ?? c.unit, exercise: x?.name, day: c.day, daily: c.daily, base: c.target, step: c.step, cap: c.cap, step_every: c.step_every, week_mix: c.week_mix,
-    rest_every: c.rest_every, rest_days: c.rest_days, ends: c.ends, ended: c.ended, goal_from: c.goal_from, past: c.past, h2h: !!c.h2h, icon: x?.icon ?? c.icon, face: c.icon, color: c.color, stake: c.stake,
+    rest_every: c.rest_every, rest_days: c.rest_days, ends: c.ends, ended: c.ended, goal_from: c.goal_from, past: c.past, h2h: !!c.h2h, teams: c.h2h ? c.teams : "", icon: x?.icon ?? c.icon, face: c.icon, color: c.color, stake: c.stake,
     tokens: c.tokens, play: c.play, stack_days: c.stack_days, stack_rate: c.stack_rate, random: c.random, pool: c.pool, extra: c.extra, bonus: c.bonus, bonus_when: c.bonus_when, customs: c.customs, breaks: c.breaks, pauses: c.pauses, admins: c.admins, perms: c.perms,
     ...(c.shared && { shared: 1, won: c.won, share: goalOn(c, day) }), // base is the whole goal, share is what one person has to do in a day to get there
   };
@@ -565,7 +580,7 @@ const actions = {
       const inside = invited(c, me.id), may = (what) => inside && can(c, me.id, what), result = weeks.find((w) => w.challenge === c.id), edit = edits.find((e) => e.challenge === c.id && !e.kind), wish = edits.find((e) => e.challenge === c.id && e.kind === "break"), pref = prefs.find((p) => p.challenge === c.id);
       return {
         ...outline(c, day), target: goalOn(c, day), asked: may("invite") ? idList(c.asked).filter((id) => names.has(id)) : [], me: me.id, rest: isRest(forUser(c, me.id), day), ...(!inside && { pauses: "" }),
-        lastWeek: result && { winner: result.winner, loser: result.loser },
+        lastWeek: result && { winner: result.winner, loser: result.loser, team: idList(result.team) },
         edit: edit && { id: edit.id, by: edit.by, data: JSON.parse(edit.data), yes: idList(edit.yes), no: idList(edit.nope) },
         offs: inside ? edits.filter((e) => e.challenge === c.id && e.kind === "own").map((e) => ({ id: e.id, by: e.by, ...JSON.parse(e.data), yes: idList(e.yes), no: idList(e.nope) })) : [], // people asking for a break of their own
         wish: wish && { id: wish.id, by: wish.by, ...JSON.parse(wish.data), yes: idList(wish.yes), no: idList(wish.nope) }, // someone wants a break
@@ -588,6 +603,7 @@ const actions = {
             week: mine.filter((r) => r.day >= monday(now) && r.day <= now).reduce((n, r) => n + (c.random ? (100 * r.amount) / (r.goal || 1) : r.amount), 0),
           };
           if (c.random) out.week = Math.round(out.week);
+          if (c.teams && lateFor(c, joinDay.get(`${u.id}-${c.id}`) ?? "", monday(now))) out.late = true;
           if (u.id !== me.id) return out;
           out.hits = hits.filter((p) => Object.hasOwn(SABOTAGE, p.kind)).map((p) => ({ kind: p.kind, by: p.user }));
           out.guard = own("guard").some((p) => p.status === "on");
@@ -618,7 +634,7 @@ const actions = {
       return {
         streak: run(set, now, carried).n, week: [-6, -5, -4, -3, -2, -1, 0].map((n) => set.has(addDays(now, n))), xp: xp.get(id) ?? 0,
         shame: [], // phones that still have the old app open expect this
-        crown: mark.filter((w) => w.winner === id).map((w) => rows.find((c) => c.id === w.challenge).title),
+        crown: mark.filter((w) => w.winner === id || w.team.includes(`,${id},`)).map((w) => rows.find((c) => c.id === w.challenge).title),
       };
     };
     const self = describe(me.id);
@@ -655,7 +671,7 @@ const actions = {
     const count = await env.DB.prepare(`SELECT COUNT(*) n FROM challenges WHERE owner = ?1 AND removed = 0 AND ended = '' AND ((daily = 1 AND (ends = '' OR ends >= ?2)) OR day >= ?2)`).bind(me.id, today).first("n");
     if (count >= 20) throw new Oops("You already have 20 challenges. End one first.");
     await limit(env, `new:${me.id}`, 40, 24, "That's a lot of new challenges for one day. Try again tomorrow.");
-    const row = { owner: me.id, ...(body.shared && { shared: 1 }), ...how, ...rules, day, daily: daily ? 1 : 0, ends: daily ? lastDay(day, length) : "", h2h: daily && body.h2h && !body.shared ? day : "", members: ",", perms: cleanPerms(body.perms), asked: guests.length ? `,${guests.join(",")},` : "" };
+    const row = { owner: me.id, ...(body.shared && { shared: 1 }), ...how, ...rules, day, daily: daily ? 1 : 0, ends: daily ? lastDay(day, length) : "", h2h: daily && body.h2h && !body.shared ? day : "", teams: daily && body.h2h && body.teams && !body.shared ? JSON.stringify({ a: [me.id], b: [] }) : "", members: ",", perms: cleanPerms(body.perms), asked: guests.length ? `,${guests.join(",")},` : "" };
     const work = [env.DB.prepare(`INSERT INTO challenges (${Object.keys(row).join(", ")}) VALUES (${Object.keys(row).map(() => "?").join(", ")})`).bind(...Object.values(row))];
     // Starting an old challenge over replaces it.
     if (body.from) work.push(env.DB.prepare(`UPDATE challenges SET removed = 1 WHERE id = ? AND owner = ? AND (ended != '' OR (ends != '' AND ends < ?3) OR (daily = 0 AND day < ?3))`).bind(Number(body.from) || 0, me.id, today));
@@ -698,7 +714,8 @@ const actions = {
   async "event/join"({ env, me, today }) {
     const c = await env.DB.prepare(`SELECT id FROM challenges WHERE owner = 0 AND removed = 0 AND day <= ?1 AND ends >= ?1 LIMIT 1`).bind(today).first();
     if (!c) throw new Oops("There's no event right now.", 404);
-    await env.DB.prepare(`INSERT OR IGNORE INTO joins VALUES (?, ?, ?)`).bind(c.id, me.id, today).run();
+    const added = (await env.DB.prepare(`INSERT OR IGNORE INTO joins VALUES (?, ?, ?)`).bind(c.id, me.id, today).run()).meta.changes, pins = idList(me.pins);
+    if (added && !pins.includes(c.id)) await env.DB.prepare(`UPDATE users SET pins = ? WHERE id = ?`).bind([c.id, ...pins].join(","), me.id).run(); // on top until they unpin it
     return { id: c.id };
   },
   // The first 50, my friends and me. Strangers only show their nickname and character.
@@ -770,6 +787,16 @@ const actions = {
     } else throw new Oops("Not found", 404);
   },
 
+  // Who is on which team. Only people who may change the rules can move someone.
+  async "challenge/teams"({ env, me, today, body }) {
+    const c = await findChallenge(env, me, today, body.id, true);
+    if (!c.teams || !c.h2h) throw new Oops("This challenge has no teams.");
+    if (!can(c, me.id, "edit")) throw new Oops("You can't change the teams in this one.");
+    const ids = [c.owner, ...idList(c.members)], want = Array.isArray(body.b) ? body.b.map(Number) : [], b = ids.filter((id) => want.includes(id)), a = ids.filter((id) => !b.includes(id));
+    if (!a.length || (!b.length && ids.length > 1)) throw new Oops("Each team needs at least one person.");
+    await env.DB.prepare(`UPDATE challenges SET teams = ? WHERE id = ?`).bind(JSON.stringify({ a, b }), c.id).run();
+  },
+
   // How someone arranged their own Today page. Nobody else sees it.
   async arrange({ env, me, body }) {
     const ids = (list) => (Array.isArray(list) ? [...new Set(list.map(Number))].filter((n) => Number.isInteger(n) && n > 0).slice(0, 200).join(",") : "");
@@ -792,6 +819,8 @@ const actions = {
       for (const [k, v] of Object.entries(rules)) if (v !== now[k]) data[k] = v;
       if (moved.some((k) => k in data)) for (const k of moved) data[k] = rules[k]; // these belong together
       if (!!body.h2h !== !!c.h2h) data.h2h = body.h2h ? 1 : 0;
+      const split = !!body.h2h && (body.teams === undefined ? !!c.teams : !!body.teams); // an app from before the teams doesn't mention them
+      if (split !== !!c.teams) data.teams = split ? 1 : 0;
       if (lastDay(from, length) !== c.ends) data.ends = lastDay(from, length);
     } else if (!can(c, me.id, "look")) throw new Oops("You can't change this one.");
     if (!Object.keys(data).length) throw new Oops("Nothing has changed yet.");
@@ -961,7 +990,7 @@ const actions = {
     // One quest a day gives XP: the hardest one finished.
     const questXp = async () => {
       const { results } = await env.DB.prepare(`SELECT p.goal, p.unit, c.* FROM progress p JOIN challenges c ON c.id = p.challenge WHERE p.user = ? AND p.day = ? AND p.done = 1`).bind(me.id, today).all();
-      const top = Math.max(0, ...results.map((r) => effort(r.random ? surprise(r, today).name : r.title, unitOn(r, today), r.shared ? r.goal : goalOn(r, today))));
+      const top = Math.max(0, ...results.map((r) => effortOn(r, today)));
       const before = (await env.DB.prepare(`SELECT amount FROM xp WHERE user = ? AND kind = 'quest' AND ref = ?`).bind(me.id, today).first("amount")) ?? 0;
       const xp = top ? Math.round(XP.quest[top] * boost(Math.max(me.streak, 1))) : 0;
       if (xp !== before) await env.DB.prepare(xp ? `INSERT OR REPLACE INTO xp VALUES (?1, 'quest', ?2, ?2, ?3)` : `DELETE FROM xp WHERE user = ?1 AND kind = 'quest' AND ref = ?2 AND ?3 = 0`).bind(me.id, today, xp).run();
@@ -985,7 +1014,7 @@ const actions = {
       env.DB.prepare(`SELECT ${BALANCE} n`).bind(me.id, c.id),
     ])).map((r) => r.results[0].n);
     if (c.daily && !c.shared) {
-      const name = c.random ? surprise(c, today).name : c.title, hard = effort(name, unitOn(c, today), goalOn(c, today)), plus = rules.bonus ? (streak.n >= 30 ? 2 : streak.n >= 7 ? 1 : 0) : 0;
+      const hard = effortOn(c, today), plus = rules.bonus ? (streak.n >= 30 ? 2 : streak.n >= 7 ? 1 : 0) : 0;
       earn.push(["day", today, payFor(c, hard) + plus, plus ? `Goal done, +${plus} for your streak` : "Goal done"]);
       const extra = (n) => (rules.bonus ? n : 0);
       for (const [n, tokens] of Object.entries(EARN.streak)) if (streak.n >= n) earn.push(["streak", `${streak.start}:${n}`, extra(tokens), `${n}-day streak`]);
@@ -1195,7 +1224,7 @@ const actions = {
 
   // The three characters. Locked gear can only stay if it was already saved.
   async "me/char"({ env, me, today, body }) {
-    const now = slotsOf(me), want = Array.isArray(body.slots) ? body.slots.slice(0, 3) : [], slot = [0, 1, 2].includes(Number(body.slot)) ? Number(body.slot) : me.slot, base = slotsOf({ id: me.id });
+    const now = slotsOf(me), want = (Array.isArray(body.slots) ? body.slots.slice(0, 3) : []).map((x) => (goodChar(x) ? charText(charOf(x)) : x)), slot = [0, 1, 2].includes(Number(body.slot)) ? Number(body.slot) : me.slot, base = slotsOf({ id: me.id });
     if (want.length !== 3 || !want.every(goodChar)) throw new Oops("That character couldn't be saved. Close RepQuest and open it again.");
     const changed = want.filter((x, i) => x !== now[i]);
     if (changed.some((x) => lockedGear(x, gearOf({})).length)) {
@@ -1487,6 +1516,7 @@ const actions = {
       `DELETE FROM blocks WHERE a = ?1 OR b = ?1`, `DELETE FROM claps WHERE user = ?1 OR news IN (SELECT id FROM news WHERE user = ?1)`, `DELETE FROM news WHERE user = ?1 OR who = ?1`, `DELETE FROM room WHERE user = ?1`, `DELETE FROM noes WHERE k LIKE '%:' || CAST(?1 AS INTEGER) OR k LIKE 'f:' || CAST(?1 AS INTEGER) || ':%'`,
       `UPDATE challenges SET ${["members", "asked", "admins", "blocked"].map((k) => `${k} = replace(${k}, ',' || CAST(?1 AS INTEGER) || ',', ',')`).join(", ")} WHERE (members || asked || admins || blocked) LIKE '%,' || CAST(?1 AS INTEGER) || ',%'`,
       `UPDATE weeks SET winner = CASE WHEN winner = ?1 THEN 0 ELSE winner END, loser = CASE WHEN loser = ?1 THEN 0 ELSE loser END WHERE ?1 IN (winner, loser)`,
+      `UPDATE weeks SET team = replace(team, ',' || CAST(?1 AS INTEGER) || ',', ',') WHERE team LIKE '%,' || CAST(?1 AS INTEGER) || ',%'`,
       `UPDATE challenges SET owner = 0, removed = 1, title = 'Old challenge', stake = '', members = ',', asked = '', link = '', link_mode = '' WHERE owner = ?1`,
       `UPDATE challenges SET pauses = (SELECT CASE WHEN COUNT(*) = 0 THEN '' ELSE json_group_array(json(value)) END FROM json_each(challenges.pauses) WHERE COALESCE(json_extract(value, '$.who'), 0) != ?1) WHERE pauses LIKE '%"who":' || CAST(?1 AS INTEGER) || '}%'`,
       `DELETE FROM users WHERE id = ?1`,
@@ -1848,22 +1878,32 @@ async function settleWeeks(env, now, spend) {
     if (!spend(6)) return;
     const people = await circle(env, c);
     if (people.some((p) => localNow(p.tz, now).day <= sunday)) continue;
-    // Someone who joined partway through the week doesn't compete until the next one.
-    // In a challenge's very first week there's a day's grace to answer the invitation.
-    const players = people.filter((p) => p.since <= (c.day > week ? addDays(c.day, 1) : week));
+    const players = people.filter((p) => !lateFor(c, p.since, week));
     const { results: sums } = await env.DB.prepare(`SELECT user, ${c.random ? "ROUND(SUM(100.0 * amount / goal))" : "SUM(amount)"} n FROM progress WHERE challenge = ? AND day BETWEEN ? AND ? GROUP BY user`).bind(c.id, week, sunday).all();
     const ranked = players.map((p) => ({ ...p, n: Math.round((sums.find((s) => s.user === p.id)?.n ?? 0) * 100) / 100 })).sort((a, b) => b.n - a.n);
     // Whoever had most of the week off for a break of their own can't come last. A day or two doesn't count, or everyone who is behind would take one.
     const off = (id) => Array.from({ length: 7 }, (_, i) => addDays(week, i)).filter((d) => allPauses(c).some((x) => x.who === id && d >= x.from && d <= x.to)).length, risk = ranked.filter((p) => off(p.id) < 4);
-    const last = risk.at(-1), winner = ranked.length > 1 && ranked[0].n > ranked[1].n ? ranked[0] : null;
-    const loser = risk.length > 1 && last.n < risk.at(-2).n ? last : null;
+    const split = c.teams ? sidesOf(c, people.map((p) => p.id)) : null, playing = (ids) => ids.filter((id) => ranked.some((p) => p.id === id)), sides = split && { a: playing(split.a), b: playing(split.b) };
+    const of = (ids) => ids.map((id) => ranked.find((p) => p.id === id).n), t = sides?.a.length && sides.b.length ? teamScores(of(sides.a), of(sides.b)) : null;
+    const best = t && t.a !== t.b ? (t.a > t.b ? sides.a : sides.b) : []; // everyone on the winning team
+    const last = risk.at(-1), winner = !sides && ranked.length > 1 && ranked[0].n > ranked[1].n ? ranked[0] : null;
+    const loser = !sides && risk.length > 1 && last.n < risk.at(-2).n ? last : null;
     const rules = tokenRules(c), prize = rules.on && rules.bonus ? EARN.win : 0;
     const [saved] = await env.DB.batch([
-      env.DB.prepare(`INSERT OR IGNORE INTO weeks (challenge, week, winner, loser) VALUES (?, ?, ?, ?)`).bind(c.id, week, winner?.id ?? 0, loser?.id ?? 0),
+      env.DB.prepare(`INSERT OR IGNORE INTO weeks (challenge, week, winner, loser, team) VALUES (?, ?, ?, ?, ?)`).bind(c.id, week, winner?.id ?? 0, loser?.id ?? 0, best.length ? `,${best.join(",")},` : ""),
+      ...(best.length && prize ? [env.DB.prepare(`INSERT OR IGNORE INTO ledger (user, challenge, kind, ref, day, amount) SELECT value, ?2, 'win', ?3, ?4, MIN(?5, MAX(0, ?6 - COALESCE((SELECT SUM(amount) FROM ledger WHERE user = value AND challenge = ?2), 0))) FROM json_each(?1)`).bind(JSON.stringify(best), c.id, week, sunday, prize, rules.max || 1e6)] : []),
       ...(winner && prize ? [env.DB.prepare(`INSERT OR IGNORE INTO ledger (user, challenge, kind, ref, day, amount) SELECT ?1, ?2, 'win', ?3, ?4, MIN(?5, MAX(0, ?6 - ${BALANCE}))`).bind(winner.id, c.id, week, sunday, prize, rules.max || 1e6)] : []),
     ]);
     if (!saved.meta.changes || !ranked.some((p) => p.n > 0)) continue;
     const tag = `week-${c.id}`, score = (system) => ranked.slice(0, 3).map((p) => `${p.name} ${c.random ? `${p.n}%` : inUnits(p.n, c.unit, system)[0]}`).join(", ");
+    if (sides) {
+      if (!t) continue; // nobody to play against yet
+      const others = ranked.map((p) => p.id).filter((id) => !best.includes(id)), put = (x, system) => (c.random ? `${x}%` : inUnits(x, c.unit, system)[0]), hi = Math.max(t.a, t.b), lo = Math.min(t.a, t.b), each = t.even ? "" : " per person";
+      if (best.length) await env.DB.prepare(`INSERT OR IGNORE INTO news (user, challenge, who, kind, ref, data, at) SELECT value, ?2, 0, 'week', ?3, ?4, ?5 FROM json_each(?1)`).bind(JSON.stringify(best), c.id, `${c.id}:${week}`, JSON.stringify({ title: c.title }), Date.now()).run();
+      if (best.length) await notify(env, best, "n_week", { title: `Your team won the week in ${c.title} 🏆`, body: (x) => `${put(hi, x)} to ${put(lo, x)}${each}.${prize ? ` ${prize} tokens for each of you.` : ""}`, tag }, c.id);
+      await notify(env, others, "n_week", { title: best.length ? `${c.title}: the other team won the week` : `${c.title}: it's a tie`, body: (x) => `${put(hi, x)} to ${put(lo, x)}${each}.`, tag }, c.id);
+      continue;
+    }
     const rest = ranked.filter((p) => p !== winner);
     if (winner) await report(env, winner.id, "week", `${c.id}:${week}`, { challenge: c.id, title: c.title }).run();
     if (winner) await notify(env, [winner.id], "n_week", { title: `You won the week in ${c.title} 🏆`, body: (x) => `${score(x)}.${prize ? ` You earned ${prize} tokens.` : ""}`, tag }, c.id);

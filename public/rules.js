@@ -98,11 +98,19 @@ export const breaksLeft = (c, day, who = 0) => Math.max(0, breakRules(c).count -
 export const breakClash = (c, from, to, who = 0) => { const { gap } = breakRules(c); return allPauses(c).filter((p) => !p.who || p.who === who).sort((a, b) => (a.to < b.to ? 1 : -1)).find((p) => from <= addDays(p.to, gap) && to >= addDays(p.from, -gap)); };
 
 // ---- Surprise challenges: a different exercise every day, the same one for everybody ----
+// icon, name, unit, the amount on medium, and what that was before NEW_LIST. Things most people can do at home.
+const NEW_LIST = "2027-01-04"; // days before this keep the exercises they had
 export const EXERCISES = {
-  pushups: ["pushup", "Push-ups", "reps", 40], squats: ["legs", "Squats", "reps", 60], plank: ["plank", "Plank", "sec", 90], lunges: ["legs", "Lunges", "reps", 40],
-  situps: ["yoga", "Sit-ups", "reps", 50], burpees: ["bolt", "Burpees", "reps", 20], jacks: ["jump", "Jumping jacks", "reps", 100], climbers: ["mountain", "Mountain climbers", "reps", 60],
-  wallsit: ["timer", "Wall sit", "sec", 90], dips: ["bar", "Chair dips", "reps", 30], knees: ["run", "High knees", "sec", 120], bridges: ["yoga", "Glute bridges", "reps", 40],
+  pushups: ["pushup", "Push-ups", "reps", 30, 40], squats: ["legs", "Squats", "reps", 40, 60], plank: ["plank", "Plank", "sec", 60, 90], lunges: ["legs", "Lunges", "reps", 30, 40],
+  situps: ["yoga", "Sit-ups", "reps", 30, 50], crunches: ["yoga", "Crunches", "reps", 40], jacks: ["jump", "Jumping jacks", "reps", 60, 100], wallsit: ["timer", "Wall sit", "sec", 45, 90],
+  bridges: ["yoga", "Glute bridges", "reps", 30, 40], calves: ["legs", "Calf raises", "reps", 40], walk: ["steps", "Walk", "min", 20], stretch: ["yoga", "Stretching", "min", 10],
+  // Not offered any more, but challenges that picked them keep them.
+  burpees: ["bolt", "Burpees", "reps", 20], climbers: ["mountain", "Mountain climbers", "reps", 60], dips: ["bar", "Chair dips", "reps", 30], knees: ["run", "High knees", "sec", 120],
 };
+const FIRST_LIST = ["pushups", "squats", "plank", "lunges", "situps", "burpees", "jacks", "climbers", "wallsit", "dips", "knees", "bridges"];
+export const OFFERED = Object.keys(EXERCISES).slice(0, 12);
+// What's saved when people tick exercises. Nothing means all of them, also when an older app sends its whole list.
+export const poolOf = (ticked) => { const list = Object.keys(EXERCISES).filter((k) => ticked.includes(k)), all = (l) => l.length === list.length && l.every((k) => list.includes(k)); return all(OFFERED) || all(FIRST_LIST) ? "" : list.join(","); };
 export const LEVELS = { 1: ["Easy", 0.5], 2: ["Medium", 1], 3: ["Hard", 1.6] };
 function roll(seed) { let h = 2166136261; for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); return (h ^ (h >>> 13)) >>> 0; }
 // The nth thing from a list that's shuffled again each time it has been through. key says what to call each one.
@@ -112,16 +120,17 @@ function deal(id, list, n, key = String) {
 }
 // The same exercise for everyone. Nothing repeats before the whole list has been through. People can add their own exercises, which keep the amount they typed.
 export const NONE = "-"; // the pool when only people's own exercises are used
-export function surprise(c_, day) {
+// real: the day it is for, when day only counts how many came before.
+export function surprise(c_, day, real = day) {
   const c = asOn(c_, day), own = c.customs ? read(c.customs, []) : [];
-  const picked = (c.pool || "").split(",").filter((k) => Object.hasOwn(EXERCISES, k)), list = [...(picked.length || (c.pool === NONE && own.length) ? picked : Object.keys(EXERCISES)), ...own];
+  const picked = (c.pool || "").split(",").filter((k) => Object.hasOwn(EXERCISES, k)), list = [...(picked.length || (c.pool === NONE && own.length) ? picked : real < NEW_LIST ? FIRST_LIST : OFFERED), ...own];
   const got = deal(c.id, list, Math.max(0, daysBetween(c.day, day)), (x) => (typeof x === "string" ? x : `+${x.join("|")}`));
   if (typeof got !== "string") return { icon: iconFor(got[0]), name: got[0], unit: got[2], goal: got[1] };
-  const [icon, name, unit, goal] = EXERCISES[got];
-  return { icon, name, unit, goal: Math.round((goal * LEVELS[c.random][1]) / 5) * 5 };
+  const [icon, name, unit, now, before = now] = EXERCISES[got], goal = real < NEW_LIST ? before : now;
+  return { icon, name, unit, goal: Math.round((goal * LEVELS[c.random][1]) / 5) * 5, level: c.random };
 }
 // ---- The bonus exercise: a small extra on top of a normal challenge, every day or on random days ----
-const LOOKS_LIKE = [[/push/i, "pushup"], [/plank/i, "plank"], [/squat|lunge|leg/i, "legs"], [/pull|chin|dip|hang/i, "bar"], [/stretch|yoga|sit.?up|crunch|breath/i, "yoga"], [/run|sprint|knee/i, "run"], [/walk|step/i, "steps"], [/bike|cycl|ride/i, "bike"], [/swim/i, "swim"], [/rope/i, "rope"], [/jump|jack/i, "jump"], [/stair|climb/i, "mountain"], [/box|punch/i, "glove"], [/curl|press|row|lift/i, "dumbbell"], [/water|sleep|read/i, "target"]];
+const LOOKS_LIKE = [[/push/i, "pushup"], [/plank/i, "plank"], [/squat|lunge|leg/i, "legs"], [/pull|chin|dip|hang/i, "bar"], [/stretch|yoga|sit.?up|crunch|breath/i, "yoga"], [/run|sprint|knee/i, "run"], [/walk|step|stair/i, "steps"], [/bike|cycl|ride/i, "bike"], [/swim/i, "swim"], [/rope/i, "rope"], [/jump|jack/i, "jump"], [/climb/i, "mountain"], [/box|punch/i, "glove"], [/curl|press|row|lift/i, "dumbbell"], [/water|sleep|read/i, "target"]];
 export const iconFor = (name) => LOOKS_LIKE.find(([x]) => x.test(name))?.[1] ?? "star";
 // People can put in their own list: [name, amount, unit]. One of them comes up each time, in that order or shuffled. An empty list means a surprise.
 export const bonusList = (c) => (c.bonus ? read(c.bonus, []) : []);
@@ -146,7 +155,7 @@ export function bonusOn(c, day) {
   if (own.length) { const [name, goal, unit] = rules.mix ? deal(`${c.id}*`, own, n, (x) => x.join("|")) : own[n % own.length]; return { icon: iconFor(name), name, unit, goal }; }
   // A surprise is never the exercise the challenge is already about.
   const same = (k) => c.title.toLowerCase().replace(/[^a-z]/g, "").includes(EXERCISES[k][1].toLowerCase().replace(/[^a-z]/g, "").slice(0, 5));
-  return surprise({ id: `${c.id}+`, day: c.day, random: c.extra, pool: Object.keys(EXERCISES).filter((k) => !same(k)).join(",") }, addDays(c.day, n));
+  return surprise({ id: `${c.id}+`, day: c.day, random: c.extra, pool: (day < NEW_LIST ? FIRST_LIST : OFFERED).filter((k) => !same(k)).join(",") }, addDays(c.day, n), day);
 }
 export const unitOn = (c, day) => (c.random ? surprise(c, day).unit : c.unit);
 
@@ -266,6 +275,8 @@ export function effort(title, unit_, goal_) {
   const x = Math.round((goal / normal) * 1e4) / 1e4;
   return x < 0.4 ? 1 : x < 1.5 ? 2 : 3;
 }
+// The same for a challenge on a day. A ready-made surprise counts at least as much as the difficulty that was picked for it.
+export const effortOn = (c, day) => { const x = c.random ? surprise(c, day) : null; return x ? Math.max(effort(x.name, x.unit, x.goal), x.level ?? 1) : effort(c.title, unitOn(c, day), c.shared ? c.goal : goalOn(c, day)); };
 export const EFFORT = { 1: "Light", 2: "Solid", 3: "Hard" };
 
 // ---- XP: logging in, one quest a day (the hardest one counts) and achievements ----
@@ -299,39 +310,72 @@ export const frameOf = (p) => lookOf(FRAMES, p.frame, "none");
 
 // ---- Characters. Written as one line of text, in this order. Gear is earned, everything else is free ----
 export const WEAR = { green: "#22a565", lime: "#9cc42a", teal: "#1aa3a3", blue: "#2f7de0", violet: "#7f4fe0", pink: "#dc4a92", red: "#d93a3a", orange: "#ea7324", gold: "#e0aa2f", white: "#eef1f3", graphite: "#3a4147", brown: "#7a5234", cream: "#efe2c6", lilac: "#b79be0" };
+// Hats for certain months. They're only shown in their own month, and whoever earns one keeps it.
+export const MONTH_DAYS = 10;
+const MONTHLY = Object.fromEntries([["party", "Party hat", 1, "January"], ["hearts", "Heart headband", 2, "February"], ["tophat", "Top hat", 3, "March"], ["bunny", "Bunny ears", 4, "April"], ["flowers", "Flower crown", 5, "May"], ["sunhat", "Sun hat", 6, "June"], ["santa", "Santa hat", 12, "December"]]
+  .map(([k, name, n, month]) => [k, [name, `Finish a quest on ${MONTH_DAYS} days in ${month}`, (s) => (s.months?.[n] ?? 0) >= MONTH_DAYS, n]]));
 const free = (o) => Object.fromEntries(Object.entries(o).map(([k, t]) => [k, [t]]));
 export const PARTS = {
   skin: free({ 1: "Porcelain", 2: "Light", 3: "Tan", 4: "Bronze", 5: "Brown", 6: "Dark" }),
-  hair: free({ short: "Short", side: "Side part", buzz: "Buzz", curly: "Curly", spiky: "Spiky", bob: "Bob", long: "Long", pony: "Ponytail", bun: "Bun", braids: "Braids", afro: "Afro", bigcurl: "Big curls", wavy: "Long waves", dreads: "Dreads", flattop: "Flat top", thin: "Thinning", none: "None" }),
+  hair: free({ short: "Short", side: "Side part", slick: "Slicked back", quiff: "Quiff", curly: "Curly", mullet: "Mullet", dreads: "Dreads", bob: "Bob", long: "Long", bangs: "Long with bangs", wavy: "Long waves", bigcurl: "Big curls", pony: "Ponytail", sidebraid: "Side braid", braids: "Braids", bun: "Bun", thin: "Thinning", none: "Bald", buzz: "Buzz", spiky: "Spiky", flattop: "Flat top", afro: "Afro" }),
   hairc: free({ black: "Black", brown: "Brown", chestnut: "Chestnut", blond: "Blond", red: "Red", gray: "Gray", white: "White", platinum: "Platinum", orange: "Orange", blue: "Blue", pink: "Pink" }),
   beard: free({ none: "Nothing", stubble: "Stubble", stache: "Mustache", goatee: "Goatee", beard: "Beard", long: "Long beard", handle: "Handlebar", walrus: "Walrus", soul: "Soul patch" }),
   mood: free({ smile: "Smile", grin: "Grin", calm: "Calm", laugh: "Laughing", wink: "Wink", smirk: "Smirk", tongue: "Tongue out", shy: "Shy", locked: "Locked in", yell: "Fired up", angry: "Angry", doubt: "Not convinced", bored: "Unimpressed", nervous: "Nervous", tired: "Wiped out", cry: "Crying", dizzy: "Leg day", game: "Game face" }),
   top: free({ tee: "T-shirt", logo: "RepQuest tee", tank: "Tank top", hoodie: "Hoodie", zip: "Track jacket", jersey: "Jersey", stripe: "Striped", polo: "Polo", basket: "Basketball", sport: "Sports top", suit: "Suit", hawaii: "Hawaiian", vest: "Puffer vest", rain: "Rain jacket" }), wear: free(WEAR), bg: free(PALETTE),
   // name, what to do for it, test
   head: { none: ["Nothing"], cap: ["Cap"], bow: ["Hair bow"], band: ["Headband", "Reach a 3-day streak", (s) => s.best >= 3], back: ["Cap, backwards", "Reach a 7-day streak", (s) => s.best >= 7], beanie: ["Beanie", "Reach a 14-day streak", (s) => s.best >= 14], phones: ["Headphones", "Reach a 30-day streak", (s) => s.best >= 30],
-    visor: ["Visor", "Finish first 5 times", (s) => s.firsts >= 5], helmet: ["Bike helmet", "Finish quests in 3 challenges", (s) => s.kinds >= 3], swim: ["Swim cap", "Finish 20 quests", (s) => s.finishes >= 20], cowboy: ["Cowboy hat", "Finish 20 quests", (s) => s.finishes >= 20], propeller: ["Propeller hat", "Finish 5 surprise quests", (s) => s.surprises >= 5], bandana: ["Bandana", "Win a bet", (s) => s.bets >= 1], crown: ["Crown", "Win 10 weeks", (s) => s.wins >= 10] },
+    visor: ["Visor", "Finish first 5 times", (s) => s.firsts >= 5], helmet: ["Bike helmet", "Finish quests in 3 challenges", (s) => s.kinds >= 3], swim: ["Swim cap", "Finish 20 quests", (s) => s.finishes >= 20], cowboy: ["Cowboy hat", "Finish 20 quests", (s) => s.finishes >= 20], propeller: ["Propeller hat", "Finish 5 surprise quests", (s) => s.surprises >= 5], bandana: ["Bandana", "Win a bet", (s) => s.bets >= 1], crown: ["Crown", "Win 10 weeks", (s) => s.wins >= 10],
+    ...MONTHLY },
   gearc: free(WEAR),
   face: { none: ["Nothing"], glasses: ["Glasses"], round: ["Round glasses"], strip: ["Nose strip"], monocle: ["Monocle", "Have 3 friends", (s) => s.friends >= 3], patch: ["Eye patch", "Rescue a streak", (s) => s.rescues >= 1], hearts: ["Heart glasses", "Have 3 friends", (s) => s.friends >= 3], shades: ["Shades", "Have 4 perfect weeks", (s) => s.perfect >= 4], sport: ["Race glasses", "Log 42 km in total", (s) => s.km >= 42],
-    plaster: ["Plaster", "Rescue a streak", (s) => s.rescues >= 1], paint: ["Eye black", "Sabotage a friend", (s) => s.sent >= 1], mask: ["Neck gaiter", "Make up a missed day", (s) => s.paid >= 1], goggles: ["Swim goggles", "Finish 50 quests", (s) => s.finishes >= 50], snorkel: ["Snorkel", "Finish 100 quests", (s) => s.finishes >= 100] },
+    plaster: ["Plaster", "Rescue a streak", (s) => s.rescues >= 1], paint: ["Eye black", "Sabotage a friend", (s) => s.sent >= 1], mask: ["Neck gaiter", "Make up a missed day", (s) => s.paid >= 1], goggles: ["Swim goggles", "Finish 50 quests", (s) => s.finishes >= 50], snorkel: ["Snorkel", "Finish 100 quests", (s) => s.finishes >= 100],
+    cateye: ["Cat-eye glasses"], earrings: ["Pearl earrings"], scar: ["Scar"], star: ["Star glasses", "Finish 10 surprise quests", (s) => s.surprises >= 10],
+    pixel: ["Pixel shades", "Do 300% of a goal", (s) => s.over >= 3], goggleup: ["Goggles up", "Log 10 hours", (s) => s.minutes >= 600] },
   neck: { none: ["Nothing"], tags: ["Dog tags"], kerchief: ["Neckerchief"], towel: ["Towel", "Beat a personal record", (s) => s.records >= 1], medal: ["Medal", "Win a week", (s) => s.wins >= 1], chain: ["Chain", "Reach a 100-day streak", (s) => s.best >= 100], whistle: ["Whistle", "Make a challenge 5 people join", (s) => s.crew >= 5], gloves: ["Boxing gloves", "Win 5 bets", (s) => s.bets >= 5], scarf: ["Scarf", "Finish before 8 am, 5 times", (s) => s.mornings >= 5],
     pearls: ["Pearls", "Finish a quest after 10 pm", (s) => s.late], lei: ["Flower lei", "Have a perfect week", (s) => s.perfect >= 1], cape: ["Cape", "Finish 100 quests", (s) => s.finishes >= 100] },
   eyes: free({ plain: "Plain", lash: "Lashes", sleepy: "Sleepy", lines: "Laugh lines", liner: "Winged liner", thick: "Thick brows", freckles: "Freckles", mole: "Beauty mark" }),
-  pattern: free({ plain: "Circle", half: "Split", burst: "Sunburst", lanes: "Track lanes", plates: "Weight plate", grid: "Grid", dots: "Dots", stars: "Stars", confetti: "Confetti" }), // this one and the eyes were added later and stay last, so characters saved before them still work
+  pattern: free({ plain: "Circle", half: "Split", burst: "Sunburst", lanes: "Track lanes", plates: "Weight plate", grid: "Grid", dots: "Dots", stars: "Stars", confetti: "Confetti" }),
+  // The eyes' details, the background, the shape and the color of the eyes were added later. New things always go last, so characters saved before them still work.
+  shape: free({ plain: "Simple", big: "Big", round: "Round", half: "Half closed", starry: "Starry" }), iris: free({ plain: "Dark", brown: "Brown", hazel: "Hazel", green: "Green", blue: "Blue", gray: "Gray", odd: "Two colors" }),
 };
 // Not offered any more, but whoever already wears one can keep it.
-export const RETIRED = ["hair:side", "hair:afro", "mood:calm", "mood:game", "head:swim", "face:hearts", "face:plaster", "face:snorkel"];
+export const RETIRED = ["hair:side", "hair:afro", "hair:buzz", "hair:spiky", "hair:flattop", "eyes:sleepy", "mood:calm", "mood:game", "mood:cry", "head:swim", "face:hearts", "face:plaster", "face:snorkel", "face:goggles"];
 const ORDER = Object.keys(PARTS), GEAR = ["head", "face", "neck"];
 // Five men and five women.
-export const readyMade = ["2,short,brown,none,smile,tee,green,green,none,red,none,none,plain", "1,pony,blond,none,grin,sport,blue,gold,none,blue,none,none,lash", "4,curly,black,none,smile,hoodie,orange,teal,none,red,none,none,plain", "3,buzz,black,beard,locked,tank,graphite,orange,none,red,none,none,plain",
-  "6,bigcurl,black,none,grin,tee,gold,violet,none,teal,none,none,lash", "2,long,red,none,wink,zip,violet,pink,none,gold,none,none,lash", "5,bun,black,none,smile,jersey,teal,lime,none,pink,none,none,lash", "2,thin,gray,beard,smile,polo,blue,silver,none,white,glasses,none,lines",
-  "3,bob,brown,none,smile,stripe,red,indigo,none,blue,round,none,lash", "5,short,black,stubble,grin,jersey,red,blue,none,white,none,none,plain"];
+export const readyMade = [
+  "2,short,brown,none,smile,tee,green,green,none,red,none,none,plain,plain,plain,plain",
+  "1,pony,blond,none,grin,sport,blue,gold,none,blue,none,none,lash,plain,plain,blue",
+  "4,curly,black,none,smile,hoodie,orange,teal,none,red,none,none,plain,plain,big,plain",
+  "3,slick,black,beard,calm,tank,graphite,orange,none,red,none,none,plain,plain,half,brown",
+  "6,bigcurl,black,none,grin,tee,gold,violet,none,teal,none,none,lash,plain,starry,plain",
+  "2,long,red,none,wink,zip,violet,pink,none,gold,none,none,lash,plain,plain,green",
+  "5,bun,black,none,smile,jersey,teal,lime,none,pink,none,none,liner,plain,big,hazel",
+  "2,thin,gray,beard,smile,polo,blue,silver,none,white,glasses,none,lines,plain,plain,gray",
+  "3,bob,brown,none,smile,stripe,red,indigo,none,blue,round,none,lash,plain,big,brown",
+  "5,short,black,stubble,grin,jersey,red,blue,none,white,none,none,plain,plain,plain,hazel",
+];
 export const charOf = (text) => { const v = String(text).split(","); return Object.fromEntries(ORDER.map((k, i) => [k, v[i] ?? "plain"])); };
 export const charText = (m) => ORDER.map((k) => m[k]).join(",");
-export const goodChar = (text) => { const v = String(text ?? "").split(","); return v.length >= ORDER.length - 2 && v.length <= ORDER.length && v.every((x, i) => Object.hasOwn(PARTS[ORDER[i]], x)); };
+export const goodChar = (text) => { const v = String(text ?? "").split(","); return v.length >= 12 && v.length <= ORDER.length && v.every((x, i) => Object.hasOwn(PARTS[ORDER[i]], x)); };
 // Everyone starts with three different people. An empty slot is still the one they started with.
-export const slotsOf = (p) => { const saved = String(p.chars ?? "").split("|"); return [0, 1, 2].map((i) => (goodChar(saved[i]) ? charText(charOf(saved[i])) : readyMade[(p.id + i * 3) % readyMade.length])); };
+export const slotsOf = (p) => { const saved = String(p.chars ?? "").split("|"); return [0, 1, 2].map((i) => (goodChar(saved[i]) ? charText(charOf(saved[i])) : charText(charOf(readyMade[(p.id + i * 3) % readyMade.length])))); };
 export const gearOf = (s) => GEAR.flatMap((k) => Object.entries(PARTS[k]).filter(([, x]) => !x[2] || x[2](s)).map(([v]) => `${k}:${v}`));
 export const lockedGear = (text, have) => { const m = charOf(text); return GEAR.filter((k) => !have.includes(`${k}:${m[k]}`)).map((k) => PARTS[k][m[k]]); };
+
+// ---- Two teams. Saved as {a: [ids], b: [ids]}. Whoever isn't in either yet goes to the smaller one ----
+export function sidesOf(c, ids) {
+  const t = JSON.parse(c.teams || "{}"), a = ids.filter((id) => t.a?.includes(id)), b = ids.filter((id) => t.b?.includes(id) && !a.includes(id));
+  for (const id of ids) if (!a.includes(id) && !b.includes(id)) (a.length <= b.length ? a : b).push(id);
+  // When a whole team has left, someone from the other one moves over.
+  const [less, more] = a.length ? [b, a] : [a, b];
+  if (!less.length && more.length > 1) less.push(more.pop());
+  return { a, b };
+}
+// Everyone's numbers added up. With uneven teams it's how much each person did on average, so the bigger one has no head start.
+export function teamScores(a, b) {
+  const even = a.length === b.length, score = (l) => Math.round((l.reduce((n, x) => n + x, 0) / (even ? 1 : Math.max(1, l.length))) * 100) / 100;
+  return { even, a: score(a), b: score(b) };
+}
 
 // ---- Who can do what in a challenge. The person who made it can always do everything ----
 // me: only the owner, admins: the owner and the admins, all: everyone in it.
@@ -408,6 +452,15 @@ export const ACHIEVEMENTS = [
   ["paid", "layers", "Debt free", "Make up a missed day, where that's allowed", 25, (s) => s.paid >= 1],
   ["surprise", "dice", "Bring it on", "Finish 10 surprise quests", 100, (s) => s.surprises >= 10],
   ["shared", "layers", "Better together", "Reach a shared goal with your friends", 75, (s) => s.shared >= 1],
+  ["evday", "globe", "Count me in", "Finish a day of the global event", 25, (s) => s.evdays >= 1],
+  ["ev7", "globe", "One more, one more", "Finish 7 days of the global event", 50, (s) => s.evdays >= 7],
+  ["ev30", "sunrise", "Getting heavier", "Finish 30 days of the global event", 150, (s) => s.evdays >= 30],
+  ["ev100", "dumbbell", "Triple digits", "Do 100 push-ups in one day of the global event", 250, (s) => s.evtop >= 100],
+  ["ev200", "barbell", "No end in sight", "Do 200 push-ups in one day of the global event", 400, (s) => s.evtop >= 200],
+  ["evmonth", "calendar", "Flawless", "Finish a whole month of the global event", 150, (s) => s.evmonths >= 1],
+  ["evmonth6", "medal", "Half a year of this", "Finish 6 whole months of the global event", 500, (s) => s.evmonths >= 6],
+  ["ev10k", "mountain", "Ten thousand", "Do 10,000 push-ups in the global event", 300, (s) => s.evsum >= 10000],
+  ["ev365", "crown", "Three sixty-five", "Do all 365 push-ups on the last day of the global event", 1000, (s) => s.evtop >= 365],
   ["friend", "users", "Spotter", "Add your first friend", 25, (s) => s.friends >= 1],
   ["invite", "mail", "Recruiter", "Get a friend to join with your invite", 100, (s) => s.invited >= 1],
   ["invite5", "megaphone", "Hype machine", "Get 5 friends to join with your invite", 400, (s) => s.invited >= 5],

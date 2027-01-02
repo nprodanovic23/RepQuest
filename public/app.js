@@ -1,4 +1,4 @@
-import { mixOf, cleanMix, unitFor, UNITS, cleanUnit, isWhole, timed, ICONS, COLORS, EARN, SHOP, SABOTAGE, sabotageText, HUES, FLAMES, SECRET, flamePrice, TOKENS, PLAY, EXERCISES, LEVELS, EFFORT, XP, TIERS, PALETTE, BANNERS, FRAMES, bannerOf, frameOf, bonusOn, iconName, ACHIEVEMENTS, addDays, monday, isRest, goalOn, changesFrom, effort, level, boost, BOOST_DAYS, THEMES, DIALS, tokenRules, playRules, priceOf, BREAKS, breakRules, pauseOn, nextPause, breaksLeft, breakClash, OWN, perDay, cleanTokens, swapUnit, inUnits, bonusList, bonusRules, BONUS_IDEAS, NONE,
+import { sidesOf, teamScores, mixOf, cleanMix, unitFor, UNITS, cleanUnit, isWhole, timed, ICONS, COLORS, EARN, SHOP, SABOTAGE, sabotageText, HUES, FLAMES, SECRET, flamePrice, PLAY, EXERCISES, OFFERED, LEVELS, EFFORT, XP, TIERS, PALETTE, BANNERS, FRAMES, bannerOf, frameOf, bonusOn, iconName, ACHIEVEMENTS, addDays, monday, isRest, goalOn, changesFrom, effort, level, boost, BOOST_DAYS, THEMES, DIALS, tokenRules, playRules, priceOf, BREAKS, breakRules, pauseOn, nextPause, breaksLeft, breakClash, OWN, perDay, cleanTokens, swapUnit, inUnits, bonusList, bonusRules, BONUS_IDEAS, NONE,
   WEAR, PARTS, RETIRED, readyMade, charOf, charText, slotsOf, lockedGear, PERMS, SETUPS, VOTES, FIND, permsOf, roleOf, can, isEvent, maySkip, surprise as surpriseOn, shareOf, sharedXp, YEAR_FLAME } from "./rules.js";
 import { PRESETS, GROUPS, presetOf } from "./presets.js";
 import { received, original, myList, theirList, mine as inMine } from "./units.js";
@@ -70,7 +70,7 @@ async function refresh() {
   if (hello) loadProfile(state.me.id).catch(() => {}); // last week's results may have earned something to wear
   if (hello) toast(`+${hello.xp} XP for showing up${hello.boost > 1 ? `, ${show(hello.boost)}× streak` : ""}${hello.achievements.length ? `. New: ${hello.achievements.map((a) => a.name).join(", ")}` : ""}`);
 }
-async function refreshBoard() { board = await api("board", boardFrom ? { from: boardFrom } : {}); if (tab === "ranks" || tab === "profile") render(); }
+async function refreshBoard() { board = await api("board", boardFrom ? { from: boardFrom } : {}); if (!board.challenges.some((c) => c.id === only)) only = 0; if (tab === "ranks" || tab === "profile") render(); }
 async function loadProfile(id) { const p = await api("profile", { id }); profiles.set(id, p); if (p.gear && id === state?.me.id) { noticeGear(p.gear); showNew(); } return p; }
 
 // ---- Without internet: what's logged waits on this phone and is sent as soon as there's a connection ----
@@ -210,8 +210,10 @@ let slide = null, swipe = null, swiped = 0;
 const pill = (by) => { const el = $("nav .pill", app); if (el) el.style.transform = `translateX(${(TABS.indexOf(tab) + by) * 100}%)`; };
 function beside(to) {
   const el = document.createElement("div");
-  el.className = "page beside"; el.inert = true; el.innerHTML = screens[to]();
-  document.body.append(el);
+  const html = screens[to]();
+  el.className = "page beside"; el.inert = true; el.innerHTML = html; el.html = html;
+  for (const g of $$("[data-gauge]", el)) { const p = Number(g.dataset.pct); g.style.strokeDasharray = `${p} 200`; g.style.opacity = p ? 1 : 0; }
+  $("nav", app).before(el);
   return el;
 }
 const place = (el, x) => { el.style.transform = `translate3d(${x}px, 0, 0)`; };
@@ -234,8 +236,11 @@ function endSlide(commit, speed = 0) {
   setTimeout(() => {
     for (const el of [s.page, s.next, bar]) if (el) el.style.transition = "";
     slide = null; s.page.classList.remove("moving"); s.page.style.transform = ""; bar.classList.remove("held");
-    if (commit) { tab = s.to; lastNav = ""; render(); loadTab(); } else { pill(0); render(); }
-    s.next?.remove();
+    if (!commit) { s.next?.remove(); pill(0); return render(); }
+    // The page that slid in becomes the page. Drawing it again would restart every dial and flame.
+    s.page.remove(); s.next.id = "page"; s.next.className = "page"; s.next.inert = false; s.next.style.transform = "";
+    tab = lastTab = s.to; lastNav = ""; lastHtml = s.next.html; levels = Object.fromEntries($$("[data-gauge]", s.next).map((g) => [g.dataset.gauge, Number(g.dataset.pct)]));
+    scrollTo(0, 0); window.applyTheme(); render(); loadTab();
   }, ms);
 }
 function go(to) {
@@ -827,7 +832,35 @@ function betSheet(c) {
 const lateTime = (hhmm) => { if (!hhmm || hhmm === "00:00") return 0; const d = new Date(), [h, m] = hhmm.split(":").map(Number); d.setHours(h, m, 0, 0); return d.getTime(); };
 // The rules file reads start values, so hand it the challenge the way the server stores it.
 const asRule = (c) => ({ ...c, target: c.base });
+// Your own team first.
+function teamsNow(c) {
+  const s = sidesOf(c, c.people.map((p) => p.id)), mine = s.a.includes(state.me.id), us = mine ? s.a : s.b, them = mine ? s.b : s.a, of = (ids) => ids.map((id) => c.people.find((p) => p.id === id)).filter((p) => !p.late).map((p) => p.week), t = teamScores(of(us), of(them));
+  return { us, them, even: t.even, a: t.a, b: t.b };
+}
+const teamNames = (ids) => ids.map((id) => esc(nameOf(id))).sort((a, b) => (b === "You") - (a === "You")).join(", ");
+function teamTug(c) {
+  const t = teamsNow(c), left = 7 - days(monday(state.today), state.today), sign = c.random ? "%" : "", gap = Math.round((t.a - t.b) * 100) / 100;
+  return `<button type="button" class="tug teams" data-do="teams" data-id="${c.id}" data-key="teams-${c.id}" aria-label="The two teams"><span class="who"><span>Your team ${show(t.a)}${sign}</span><span>${show(t.b)}${sign} Other team</span></span>
+    <span class="rope" aria-hidden="true"><i style="flex-grow:${t.a || 0.001}"></i><i style="flex-grow:${t.b || 0.001}"></i></span><span class="who names"><span>${teamNames(t.us)}</span><span>${teamNames(t.them) || "Nobody yet"}</span></span>
+    <span class="small soft">${t.them.length ? `${gap > 0 ? `You lead the week by ${show(gap)}${sign}` : gap < 0 ? `They lead the week by ${show(-gap)}${sign}` : "Dead even this week"}${t.even ? "" : " per person"}. ${left === 1 ? "Last day." : `${left} days to go.`}` : "Whoever joins next plays against you."}</span></button>`;
+}
+function teamSheet(c, b = null) {
+  const s = sidesOf(c, c.people.map((p) => p.id)), change = may(c, "edit") && c.people.length > 1, now = new Set(b ?? s.b), t = teamsNow(c), moved = b && (b.length !== s.b.length || b.some((id) => !s.b.includes(id)));
+  const list = (on) => c.people.filter((p) => now.has(p.id) === on), mine = now.has(state.me.id);
+  const col = (on) => `<div class="side ${on === mine ? "us" : "them"}"><h3>${on === mine ? "Your team" : "Other team"}</h3>${list(on).map((p) => `<button type="button" ${change ? `data-move="${p.id}"` : "disabled"} data-key="side-${p.id}">${avatar(person(p.id), "small", false)}<span>${esc(nameOf(p.id))}<small>${p.late ? "Counts from Monday" : `${show(p.week)}${c.random ? "%" : ` ${unitFor(p.week, c.unit)}`}`}</small></span></button>`).join("") || `<p class="soft small">Nobody yet</p>`}</div>`;
+  const draw = (next) => teamSheet(c, next);
+  openSheet(`<div class="stack">${heading("Teams")}<p class="soft">Everyone's numbers are added up from Monday to Sunday.${t.even ? "" : " The teams are uneven, so the average per person counts."}</p><div class="sides">${col(mine)}${col(!mine)}</div>
+    ${change ? `<p class="soft small">Tap someone to move them to the other team. It counts for this whole week.</p><div class="pair"><button type="button" class="plain" data-mix>Shuffle</button><button type="button" class="main" data-keep ${moved ? "" : "disabled"}>Save</button></div>` : ""}</div>`, tint(c));
+  sheet.firstElementChild.onclick = (e) => {
+    const x = e.target.closest("[data-move], [data-mix], [data-keep]"); if (!x) return;
+    if (x.dataset.move) { const id = Number(x.dataset.move), next = new Set(now); next.has(id) ? next.delete(id) : next.add(id); if (!next.size || next.size === c.people.length) return toast("Each team needs at least one person"); return draw([...next]); }
+    if ("mix" in x.dataset) { const ids = c.people.map((p) => p.id).map((id) => [Math.random(), id]).sort((p, q) => p[0] - q[0]).map(([, id]) => id); return draw(ids.slice(0, Math.floor(ids.length / 2))); }
+    attempt(x, async () => { await api("challenge/teams", { id: c.id, b: [...now] }); await refresh(); toast("Saved"); const fresh = findC(c.id); if (fresh?.teams) teamSheet(fresh); });
+  };
+  dirty = moved ? () => true : null;
+}
 function tug(c) {
+  if (c.teams) return teamTug(c);
   const me = mineIn(c), foe = [...othersIn(c)].sort((a, b) => b.week - a.week)[0], left = 7 - days(monday(state.today), state.today), sign = c.random ? "%" : "";
   const gap = Math.round((me.week - foe.week) * 100) / 100, name = esc(nameOf(foe.id));
   return `<div class="tug"><div class="who"><span>You ${show(me.week)}${sign}</span><span>${show(foe.week)}${sign} ${name}</span></div>
@@ -839,7 +872,7 @@ const asksFor = (c) => (c.shared ? `${show(c.base)} ${unitFor(c.base, c.unit)} t
 const payText = (t) => (t.pay ? `${t.pay} a day` : `${t.hard.join(", ")} a day for a light, solid or hard goal`);
 const often = (c) => { const r = bonusRules(c); return r.when === "random" ? `on ${many(r.times, "random day")} a week` : "every day"; };
 const ownPool = (c) => { try { return JSON.parse(c.customs || "[]"); } catch { return []; } };
-const poolText = (c) => [...(c.pool && c.pool !== NONE ? c.pool.split(",").map((k) => EXERCISES[k][1]) : c.pool === NONE ? [] : ["all 12 exercises"]), ...myList(ownPool(c), state.me.units).map(([n, x, u]) => `${esc(n)} (${show(x)} ${esc(u)})`)].join(", ");
+const poolText = (c) => [...(c.pool && c.pool !== NONE ? c.pool.split(",").map((k) => EXERCISES[k][1]) : c.pool === NONE ? [] : [`all ${OFFERED.length} exercises`]), ...myList(ownPool(c), state.me.units).map(([n, x, u]) => `${esc(n)} (${show(x)} ${esc(u)})`)].join(", ");
 const bonusText = (c) => { const own = myList(bonusList(c), state.me.units); return own.length ? own.map(([n, x, u]) => `${esc(n)} (${show(x)} ${u})`).join(", ") : `a surprise, ${LEVELS[c.extra][0].toLowerCase()}`; };
 // How many have to agree to a break: for the settings, and inside a sentence.
 const AGREE = { now: ["Nobody", "no questions asked"], most: ["More than half", "if more than half agree"], all: ["Everyone", "if everyone agrees"] };
@@ -859,7 +892,7 @@ function terms(c) {
   if (c.extra) out.push(["star", `Optional bonus ${often(c)}: ${bonusText(c)}`]);
   if (c.daily) out.push(["pause", isEvent(c) ? "No breaks, no skipped days and no rescues" : breakRules(c).on ? breakText(c) : "No breaks and no skipping days"]);
   if (isEvent(c)) out.unshift(["target", "Nobody can do more than the day's number"], ["shield", "The same for everyone, so nobody can change it"]);
-  if (c.h2h) out.push(["trophy", "Weekly head-to-head"]);
+  if (c.h2h) out.push(["trophy", c.teams ? "Two teams, a new winner every week" : "Weekly head-to-head"]);
   if (c.shared) return [["layers", "Everyone fills the same goal until the last day"], ["star", `${sharedXp(c)} XP for everyone who does at least a small part, once it's reached`]];
 
   if (c.daily) out.push(["coins", t.on ? `Tokens: ${payText(t)}${t.max ? `, wallet holds ${t.max}` : ""}${t.week ? `, ${many(t.week, "power-up")} a week` : ""}` : "No tokens"]);
@@ -899,6 +932,7 @@ function changesIn(c) {
   if (was("pool") || was("customs")) out.push(`Exercises: ${poolText(next)}`);
   if ("ends" in d) out.push(d.ends ? `Last day: ${datePart(d.ends, { day: "numeric", month: "long" })}` : "Runs forever");
   if ("h2h" in d) out.push(d.h2h ? "Weekly head-to-head on" : "Weekly head-to-head off");
+  if ("teams" in d && (d.teams || d.h2h !== 0)) out.push(d.teams ? "Two teams that add up everyone's numbers" : "No more teams, everyone plays for themselves");
   if (was("stack_days") || was("stack_rate")) out.push(next.stack_days ? `Missed days can be made up within ${many(next.stack_days, "workout day")}, plus ${show(next.stack_rate)}% for each day late` : "Missed days can't be made up any more");
   if ("tokens" in d) {
     const a = tokenRules(c), b = tokenRules(next), names = (k) => k.map((x) => SHOP[x].name.toLowerCase()).join(", "), off = a.items.filter((x) => !b.items.includes(x)), on = b.items.filter((x) => !a.items.includes(x));
@@ -1130,7 +1164,7 @@ let afterLeave = null;
 $("[data-drop]", leaving).onclick = () => { dirty = null; leaving.close(); afterLeave(); };
 function leave(then = () => slideAway()) { if (dirty?.()) { afterLeave = then; leaving.showModal(); } else then(); }
 // Sheets that lead to each other. Opening one from another adds a step, and the arrow at the top goes back one.
-const VIEWS = new Set(["details", "event-ranks", "people", "member", "ask", "dial", "flame", "shop", "code", "edit", "shop-edit", "perms", "pause", "prank", "bet", "brag", "person", "flames", "spot", "chat", "safety", "unlocks", "character", "edit-me", "settings", "looks", "account", "unlock", "how", "old", "again", "new", "preset", "bell", "room", "recap", "cal-set", "shared", "blocked"]);
+const VIEWS = new Set(["details", "event-ranks", "people", "teams", "member", "ask", "dial", "flame", "shop", "code", "edit", "shop-edit", "perms", "pause", "prank", "bet", "brag", "person", "flames", "spot", "chat", "safety", "unlocks", "character", "edit-me", "settings", "looks", "account", "unlock", "how", "old", "again", "new", "preset", "bell", "room", "recap", "cal-set", "shared", "blocked"]);
 let trail = [], here = null;
 const sameView = (a, b) => a.do === b.do && (a.id ?? "") === (b.id ?? "") && (a.do !== "member" || a.who === b.who);
 function view(b) {
@@ -1365,7 +1399,7 @@ const SHOP_ALL = Object.keys(SHOP), STYLES = {
   strict: ["Strict", "No days off, no skipping and no lighter days. Miss one and the flame is gone.", { breaks: 0, items: SHOP_ALL.filter((k) => !["skip", "light", "rescue"].includes(k)) }],
   party: ["Chaos", "Head-to-head weeks, bigger bets, sabotage and a bonus exercise on random days.", { h2h: 1, bet: 10, sab: 1, hits: 3, bonusDay: 1, bonusWhen: "random" }],
 };
-const NORMAL = { stack: 0, stackDays: 1, stackRate: 0, breaks: 1, breakMax: BREAKS.max, breakCount: BREAKS.count, breakSoon: BREAKS.soon, breakGap: BREAKS.gap, breakWho: BREAKS.who, breakOwn: BREAKS.own, breakVote: BREAKS.vote, tokens: 1, items: SHOP_ALL, bets: 1, bet: PLAY.bet, sab: PLAY.sab, hits: PLAY.hits, h2h: 0, bonusDay: 0, bonusWhen: "daily" };
+const NORMAL = { stack: 0, stackDays: 1, stackRate: 0, breaks: 1, breakMax: BREAKS.max, breakCount: BREAKS.count, breakSoon: BREAKS.soon, breakGap: BREAKS.gap, breakWho: BREAKS.who, breakOwn: BREAKS.own, breakVote: BREAKS.vote, tokens: 1, items: SHOP_ALL, bets: 1, bet: PLAY.bet, sab: PLAY.sab, hits: PLAY.hits, h2h: 0, teams: 0, bonusDay: 0, bonusWhen: "daily" };
 function fill(f, values) {
   for (const [k, v] of Object.entries(values)) {
     const el = f.elements[k], many_ = el && !el.tagName; if (!el) continue;
@@ -1416,7 +1450,7 @@ function advanced(c, editing) {
       ${toggle("bets", "Bets are allowed", "", p.bets)}
       <div data-show="bets"><div data-show="tokens">${box("bet", "Most tokens each person can put in", p.bet, `type="number" min="1" max="999" required`)}</div></div>`),
     fold("Weekly head-to-head and stakes", "duel", "trophy", "Whoever does the most from Monday to Sunday wins the week, and the next one starts from zero. You can also write down something real for the loser. The app only reminds everyone of it.", `
-      ${toggle("h2h", "Weekly head-to-head", "", c.h2h)}
+      ${toggle("h2h", "Weekly head-to-head", "", c.h2h)}<div data-show="h2h">${toggle("teams", "Play in two teams", "Everyone's numbers are added up. New people go to the smaller team, and you can move anyone later.", c.teams)}</div>
       <label class="field"><span>What's at stake (optional)</span><input name="stake" maxlength="60" placeholder="Loser buys the coffee" value="${esc(c.stake ?? "")}" autocomplete="off"></label>`),
     fold("Sabotage", "sab", "bomb", "People spend tokens to make a friend's day a little harder, like 25% more reps or a dial hidden in fog. It ends at midnight, and an umbrella from the shop blocks one.", `
       <p class="soft" data-show="!tokens">Sabotage is paid for with tokens, so turn those on first.</p>
@@ -1447,7 +1481,7 @@ const bonusField = (c) => { const own = myList(bonusList(c), state.me.units), r 
     <div class="stack tight" data-show="bonusKind=own"><p class="label">Your list${tip("One of these comes up each time. With a single one, it's always the same.")}</p>${exList("b", own, `<button type="button" class="chip" data-do="ex-idea" data-p="b" data-v="same">More of the same</button>`)}
       ${radios("bonusMix", "Order", [["", "As listed"], ["1", "Shuffled"]], r.mix ? "1" : "", "", 2)}</div></div></div>`; };
 const surpriseFields = (c) => { const own = myList(ownPool(c), state.me.units); return `${radios("level", `Difficulty${tip("How much of the ready-made exercises. Your own keep the amount you type.")}`, Object.entries(LEVELS).map(([k, x]) => [k, x[0]]), String(c.random || 2))}
-  ${ticks("pool", "Pick from", Object.entries(EXERCISES).map(([k, x]) => [k, x[0], x[1]]), c.pool === NONE ? [] : c.pool ? c.pool.split(",") : Object.keys(EXERCISES), "two")}
+  ${ticks("pool", "Pick from", Object.entries(EXERCISES).filter(([k]) => OFFERED.includes(k) || (c.pool ?? "").split(",").includes(k)).map(([k, x]) => [k, x[0], x[1]]), c.pool === NONE ? [] : c.pool ? c.pool.split(",") : OFFERED, "two")}
   <div class="stack tight">${toggle("ownPool", "Add my own exercises", "They're mixed in with the ones you picked above. Uncheck all of those to use only yours.", own.length > 0)}<div class="stack tight" data-show="ownPool">${exList("s", own)}</div></div>
   <p class="soft small">Everyone gets the same exercise each day. Nothing repeats until the list has been through.</p>`; };
 
@@ -1561,7 +1595,7 @@ function wire(f) {
       say("items", b.tokens.items.length ? `${b.tokens.items.length} of ${SHOP_ALL.length} in the shop` : "None"); say("fl", on.length ? `${on.length} for sale` : "None"); say("limits", [b.tokens.bonus ? "Bonus tokens" : "No bonus tokens", b.tokens.max ? `wallet holds ${b.tokens.max}` : "", b.tokens.week ? `${b.tokens.week} power-ups a week` : ""].filter(Boolean).join(", "));
     }
     say("bets", b.play.bets ? (b.tokens.on ? `Up to ${b.play.bet} each` : "For bragging") : "Off"); say("setup", b.perms ? SETUPS[f.elements.setup?.value]?.[0] ?? "" : "");
-    for (const el of $$("[data-over]", f)) el.textContent = b.tokens.max && Number(b.tokens.prices[el.dataset.over] ?? b.tokens.flames[el.dataset.over]) > b.tokens.max ? "Over this challenge's limit" : ""; say("sab", b.play.sab && b.tokens.on ? "On" : "Off"); say("duel", b.h2h ? "On" : b.stake ? "Stakes" : "Off"); say("look", b.color ? b.color[0].toUpperCase() + b.color.slice(1) : "");
+    for (const el of $$("[data-over]", f)) el.textContent = b.tokens.max && Number(b.tokens.prices[el.dataset.over] ?? b.tokens.flames[el.dataset.over]) > b.tokens.max ? "Over this challenge's limit" : ""; say("sab", b.play.sab && b.tokens.on ? "On" : "Off"); say("duel", b.teams ? "Two teams" : b.h2h ? "On" : b.stake ? "Stakes" : "Off"); say("look", b.color ? b.color[0].toUpperCase() + b.color.slice(1) : "");
     const debt = $("[data-debt]", f), goal = b.target || 50;
     if (debt) debt.textContent = `Miss a day with a goal of ${show(goal)} and you owe ${show(Math.ceil(goal * (1 + b.stackRate / 100)))} the next day, on top of that day's goal. Your flame keeps burning while you can still pay.`;
     for (const el of $$(".tinted", f)) el.dataset.color = b.color || "green";
@@ -1591,7 +1625,7 @@ function collect(f) {
   const own = v("bonusKind") === "own" ? exRead(d, "b") : [], blank = [["", 0, ""]];
   return { title: v("title") || (v("random") ? "Daily surprise" : ""), target: n("target"), unit: v("unit") === "custom" ? raw("ownUnit") : v("unit"), icon: v("icon"), length: lengthOf(f, v), start: v("start"), random: !!v("random"), level: Number(v("level")), pool: d.getAll("pool"),
     extra: v("bonusDay") && !v("random") ? Number(v("extra")) : 0, bonus: v("bonusKind") === "own" && !own.length ? blank : own, bonusWhen: { when: v("bonusWhen"), times: v("bonusTimes"), mix: !!v("bonusMix") }, customs: !v("ownPool") ? [] : exRead(d, "s").length ? exRead(d, "s") : blank,
-    color: v("color"), stake: v("stake") ?? "", step: v("grow") ? n("step") : 0, stepEvery: number(raw("stepEvery")) || 1, cap: v("grow") ? n("cap") : 0, rest: v("rest"), restEvery: n("restEvery"), restDays: d.getAll("restDays").join(""), h2h: !!v("h2h"), stack: !!v("stack") && !v("random"), stackDays: n("stackDays"), stackRate: n("stackRate"),
+    color: v("color"), stake: v("stake") ?? "", step: v("grow") ? n("step") : 0, stepEvery: number(raw("stepEvery")) || 1, cap: v("grow") ? n("cap") : 0, rest: v("rest"), restEvery: n("restEvery"), restDays: d.getAll("restDays").join(""), h2h: !!v("h2h"), teams: !!v("h2h") && !!v("teams"), stack: !!v("stack") && !v("random"), stackDays: n("stackDays"), stackRate: n("stackRate"),
     mix: v("mixed") ? [0, 1, 2, 3, 4, 5, 6].map((i) => ({ l: number(raw("lightPct")), h: number(raw("hardPct")) })[v(`mix${i}`)] ?? 100) : "",
     breaks: { on: !!v("breaks"), max: raw("breakMax"), count: raw("breakCount"), vote: v("breakVote"), who: v("breakWho"), own: v("breakOwn"), soon: !!v("breakSoon"), gap: raw("breakGap") },
     tokens: { on: !!v("tokens"), pay: v("pay") === "own" ? number(raw("payOwn")) : n("pay"), hard: [0, 1, 2].map((i) => raw(`hard${i}`)), bonus: !!v("bonus"), gift: raw("gift"), max: number(raw("max")), week: number(raw("week")), items: d.getAll("items"),
@@ -1625,10 +1659,10 @@ function details(c) {
   const left = c.ends ? Math.min(14, days(from, c.ends) + 1) : 14, p = c.pref ?? { friend: true, play: true, week: true, streak: true, remind: "" };
   const tool = (what, i, t, n = "") => `<button type="button" class="plain" data-do="${what}" data-id="${c.id}">${i === "chat" ? icon.chat : glyph(i)}<span>${t}</span>${n ? `<span class="dot">${n}</span>` : ""}</button>`, edits = may(c, "edit") || may(c, "look");
   openSheet(`<div class="stack">${heading(`${face(c)} ${esc(c.title)}`)}<p class="soft">${goalLine(c)}</p>
-    <div class="tools">${isEvent(c) ? tool("event-ranks", "trophy", "Ranking") : tool("people", "users", `People (${c.people.length})`, c.waits.length || "")}${may(c, "invite") ? tool("ask", "mail", "Invite people") : ""}${alone || isEvent(c) ? "" : tool("room", "chat", "Chat", c.room || "")}${c.shared ? "" : tool("dial", "target", "Dial style")}${c.daily && !c.shared ? tool("flame", "flame", "Flame") : ""}${c.daily && t.on ? tool("shop", "coins", `Shop (${me.tokens})`) : ""}
+    <div class="tools">${isEvent(c) ? tool("event-ranks", "trophy", "Ranking") : tool("people", "users", `People (${c.people.length})`, c.waits.length || "")}${may(c, "invite") ? tool("ask", "mail", "Invite people") : ""}${alone || isEvent(c) ? "" : tool("room", "chat", "Chat", c.room || "")}${c.teams ? tool("teams", "swords", "Teams") : ""}${c.shared ? "" : tool("dial", "target", "Dial style")}${c.daily && !c.shared ? tool("flame", "flame", "Flame") : ""}${c.daily && t.on ? tool("shop", "coins", `Shop (${me.tokens})`) : ""}
       ${(edits || c.daily) && !isEvent(c) ? tool("edit", "swap", edits ? "Change it" : "Suggest a change") : ""}${c.daily && (breakRules(c).on || nextPause(c, state.today)) ? tool("pause", "pause", nextPause(c, state.today) ? "The break" : "Take a break") : ""}${mine ? tool("perms", "shield", "Permissions") : ""}</div>
     ${c.stake ? `<div class="note"><b>At stake:</b> ${esc(c.stake)}</div>` : ""}
-    ${last ? `<div class="note">${last.winner ? `${nameOf(last.winner) === "You" ? "You" : esc(nameOf(last.winner))} won last week.` : "Nobody won last week."} </div>` : ""}
+    ${last ? `<div class="note">${last.team?.length ? `${last.team.includes(state.me.id) ? "Your team" : "The other team"} won last week.` : last.winner ? `${nameOf(last.winner) === "You" ? "You" : esc(nameOf(last.winner))} won last week.` : "Nobody won last week."} </div>` : ""}
     ${c.edit ? `<div class="note"><b>${c.edit.by === state.me.id ? "Your suggestion" : `${esc(nameOf(c.edit.by))}'s suggestion`}</b>${termList(changesIn(c).map((x) => ["bulletin", x]))}<p class="soft small">${waiting(c).length ? `Waiting for ${listNames(waiting(c))}.` : ""}</p>${c.edit.by === state.me.id ? `<button class="plain wide" data-do="edit-no" data-id="${c.edit.id}">Take it back</button>` : ""}</div>` : ""}
     ${termList(terms(c))}
     ${c.daily && !c.random && !c.shared ? `<div><h3 style="margin-bottom:8px">Coming up</h3><div class="plan">${planCells(asRule(c), from, left)}</div></div>` : ""}
@@ -1751,7 +1785,7 @@ function noticeLevel() {
 }
 function noticeGear(gear) {
   const { gear: old } = seen(), more = gear.filter((g) => !old?.includes(g)); if (old && !more.length) return;
-  if (old) news.push(...more.filter((g) => !RETIRED.includes(g)).map((g) => { const [part, k] = g.split(":"); return { kind: "gear", part, k }; }));
+  if (old) news.push(...more.map((g) => g.split(":")).filter(([part, k]) => !RETIRED.includes(`${part}:${k}`) && PARTS[part][k]?.[1]).map(([part, k]) => ({ kind: "gear", part, k })));
   sawIt({ gear: [...(old ?? []), ...more] });
 }
 // A medal is only mentioned once it's earned.
@@ -2084,15 +2118,20 @@ function redraw(el, html, fresh) {
   if (key) $(`[data-key="${CSS.escape(key)}"]`, el)?.focus({ preventScroll: true });
 }
 
-const CHAR_TABS = [["ready", "Ready"], ["skin", "Skin"], ["hair", "Hair"], ["beard", "Beard"], ["eyes", "Eyes"], ["mood", "Mood"], ["top", "Clothes"], ["head", "Head"], ["face", "Face"], ["neck", "Neck"], ["pattern", "Background"]];
+// From the whole person down to the details, and what's behind them last.
+const CHAR_GROUPS = [["ready", "Ready", "users", [["ready", "Ready"]]], ["face", "Face", "smile", [["skin", "Skin"], ["shape", "Eyes"], ["mood", "Mood"], ["eyes", "Details"]]], ["hair", "Hair", "scissors", [["hair", "Hair"], ["beard", "Beard"]]], ["top", "Clothes", "shirt", [["top", "Clothes"]]],
+  ["extras", "Extras", "crown", [["head", "Head"], ["face", "Face"], ["neck", "Neck"]]], ["back", "Backdrop", "palette", [["pattern", "Backdrop"]]]];
+const ZOOM = { shape: "near", eyes: "near", mood: "near", beard: "near", face: "near", neck: "low" };
 const faceOf = (text) => `<span class="face">${figure(text)}</span>`;
 // The tiles and colors for one part of a character. have: characters whose retired parts still show.
-function charTools(text, part, gear, have = [text]) {
+function charTools(text, part, gear, have = [text], grid = false) {
   const c = charOf(text), pic = (v) => faceOf(charText({ ...c, [part]: v }));
+  const shut = (v) => ["head", "face", "neck"].includes(part) && !gear.includes(`${part}:${v}`);
   const tiles = part === "ready" ? readyMade.map((t, i) => tile2("ready", i, t === text, faceOf(t), `Style ${i + 1}`)).join("")
-    : Object.entries(PARTS[part]).filter(([v]) => !RETIRED.includes(`${part}:${v}`) || have.some((t) => charOf(t)[part] === v)).map(([v, x]) => tile2(part, v, c[part] === v, pic(v), x[0], ["head", "face", "neck"].includes(part) && !gear.includes(`${part}:${v}`))).join("");
-  const color = { hair: "hairc", beard: "hairc", top: "wear", head: "gearc", pattern: "bg" }[part], list = color === "bg" ? Object.entries(PALETTE) : color === "hairc" ? Object.entries(PARTS.hairc).map(([k, x]) => [k, x[0], TONES.hairc[k][0]]) : Object.entries(WEAR).map(([k, hex]) => [k, k, hex]);
-  return `${strip(tiles)}${color ? colorDots(color, list, c[color]) : ""}`;
+    : Object.entries(PARTS[part]).filter(([v, x]) => !(shut(v) && x[3] && x[3] !== Number(state.today.slice(5, 7)) && c[part] !== v)).filter(([v]) => !RETIRED.includes(`${part}:${v}`) || have.some((t) => charOf(t)[part] === v)).sort(([a, x], [b, y]) => shut(a) - shut(b) || (shut(a) && !!y[3] - !!x[3])).map(([v, x]) => tile2(part, v, c[part] === v, pic(v), x[0], shut(v))).join("");
+  const color = { hair: "hairc", beard: "hairc", top: "wear", head: "gearc", pattern: "bg", shape: "iris" }[part], list = color === "iris" ? Object.entries(PARTS.iris).map(([k, x]) => [k, x[0], TONES.iris[k]]) : color === "bg" ? Object.entries(PALETTE) : color === "hairc" ? Object.entries(PARTS.hairc).map(([k, x]) => [k, x[0], TONES.hairc[k][0]]) : Object.entries(WEAR).map(([k, hex]) => [k, k, hex]);
+  const dots = color ? colorDots(color, list, c[color]) : "";
+  return grid ? `${dots}<div class="tiles ${ZOOM[part] ?? ""}">${tiles}</div>` : `${strip(tiles)}${dots}`;
 }
 async function saveChar(d) {
   const { achievements } = await api("me/char", d); Object.assign(state.me, { slots: [...d.slots], slot: d.slot }); buzz(30); store.set("skipChar", "1");
@@ -2101,22 +2140,28 @@ async function saveChar(d) {
 async function charSheet(b) {
   const m = state.me;
   if (!profiles.get(m.id)?.gear && !(await attempt(b, () => loadProfile(m.id)))) return;
-  const gear = profiles.get(m.id).gear; let d = { slots: [...m.slots], slot: m.slot }, clean = JSON.stringify(d), part = "ready", kept = false;
+  const gear = profiles.get(m.id).gear; let d = { slots: [...m.slots], slot: m.slot }, clean = JSON.stringify(d), group = CHAR_GROUPS[0], part = "ready", kept = false;
+  const last = {}; // where each group was left
   openSheet(`<div class="stack">${edTop("Your character")}<div class="edhead" data-head></div><div class="stack" data-tools></div></div>`);
   const head = $("[data-head]", sheet), tools = $("[data-tools]", sheet), changed = () => JSON.stringify(d) !== clean;
   // Gear that isn't earned yet can be tried on. A slot with some can't be saved.
   const locked = (text, i) => { const was = lockedGear(m.slots[i], gear); return lockedGear(text, gear).filter((g) => !was.includes(g)); };
   const draw = (fresh) => {
     const text = d.slots[d.slot], stop = d.slots.map(locked), no = stop[d.slot][0], other = stop.findIndex((x) => x.length);
-    redraw(head, `${edBar(changed(), other >= 0, kept)}<div class="standing">${banner(bannerOf(m))}<span class="who3">${figure(text, true)}</span></div>
-      <p class="lockline" role="status">${no ? `${icon.lock}${no[0]}: ${no[1].toLowerCase()}` : other >= 0 ? `${icon.lock}Character ${other + 1} wears something you haven't unlocked` : ""}</p>`);
-    redraw(tools, `<div><p class="label">Your three characters${tip("The one you pick is the one everyone sees. The others stay as you left them.")}</p><div class="threes" role="group">${d.slots.map((t, i) => `<button type="button" data-slot="${i}" data-key="slot-${i}" aria-pressed="${i === d.slot}" aria-label="Character ${i + 1}">${faceOf(t)}</button>`).join("")}</div></div>
-      ${tabsOf(CHAR_TABS, part)}${charTools(text, part, gear, [...d.slots, ...m.slots])}`, fresh);
+    redraw(head, `${edBar(changed(), other >= 0, kept)}<div class="standing">${banner(bannerOf(m))}<span class="who3">${figure(text, true)}</span>
+        <div class="threes" role="group" aria-label="Your three characters. Everyone sees the one you pick">${d.slots.map((t, i) => `<button type="button" data-slot="${i}" data-key="slot-${i}" aria-pressed="${i === d.slot}" aria-label="Character ${i + 1}">${faceOf(t)}</button>`).join("")}</div>
+        <button type="button" class="dicebtn" data-dice data-key="dice" aria-label="Surprise me">${glyph("dice")}</button>
+        <p class="lockline" role="status">${no ? `${icon.lock}${no[0]}: ${no[1].toLowerCase()}` : other >= 0 ? `${icon.lock}Character ${other + 1} wears something you haven't unlocked` : ""}</p></div>
+      <div class="groups" role="group" aria-label="What to change">${CHAR_GROUPS.map((g) => `<button type="button" data-group="${g[0]}" data-key="group-${g[0]}" aria-pressed="${g === group}">${g[2] === "smile" ? icon.smile : glyph(g[2])}${g[1]}</button>`).join("")}</div>`);
+    redraw(tools, `${group[3].length > 1 ? `<div class="subs" role="group">${group[3].map(([k, t]) => `<button type="button" data-part="${k}" data-key="part-${k}" aria-pressed="${k === part}">${t}</button>`).join("")}</div>` : ""}${charTools(text, part, gear, [...d.slots, ...m.slots], true)}${part === "ready" ? `<p class="soft small center">You have three characters. Everyone sees the one you pick.</p>` : ""}`);
+    if (fresh) sheet.scrollTop = Math.min(sheet.scrollTop, head.offsetTop); // the new part starts at its top
   };
   sheet.firstElementChild.onclick = (e) => {
-    const x = e.target.closest("[data-set], [data-part], [data-slot], [data-undo], [data-keepit]"); if (!x) return;
+    const x = e.target.closest("[data-set], [data-part], [data-group], [data-dice], [data-slot], [data-undo], [data-keepit]"); if (!x) return;
     const { set, v, slot } = x.dataset;
-    if (x.dataset.part) { part = x.dataset.part; return draw(true); }
+    if (x.dataset.group) { group = CHAR_GROUPS.find((g) => g[0] === x.dataset.group); part = last[group[0]] ?? group[3][0][0]; return draw(true); }
+    if (x.dataset.part) { part = last[group[0]] = x.dataset.part; return draw(true); }
+    if ("dice" in x.dataset) { d.slots[d.slot] = surprise(d.slots[d.slot]); buzz(15); return draw(); }
     if (slot) d.slot = Number(slot);
     else if (set === "ready") d.slots[d.slot] = readyMade[v];
     else if (set) d.slots[d.slot] = charText({ ...charOf(d.slots[d.slot]), [set]: v });
@@ -2272,26 +2317,25 @@ function settings() {
   const f = $("form", sheet); f.addEventListener("change", () => { $("[data-count]", f).textContent = `${$$(".setmore [role=switch]:checked", f).length} of ${kinds.length} on`; });
 }
 
-// ---- Secret codes: a locked flame in the dark. Every letter lights a lamp around it ----
-const LAMPS = 12;
+// ---- Secret codes: a locked flame in the dark. Typing wakes it up, without showing how long a code is ----
 function vaultSheet() {
   const have = state.me.secret ?? [];
   openSheet(`<form data-form="code" class="stack vault">${heading("Secret code")}
-    <div class="vaultpic" aria-hidden="true"><span class="rays"></span><svg class="lamps" viewBox="0 0 200 200">${Array.from({ length: LAMPS }, (_, i) => { const a = (i / LAMPS) * 2 * Math.PI - Math.PI / 2; return `<circle cx="${(100 + 86 * Math.cos(a)).toFixed(1)}" cy="${(100 + 86 * Math.sin(a)).toFixed(1)}" r="5"/>`; }).join("")}</svg><span class="shadow">${flame(30, "orange", 104)}</span><span class="padlock"><svg viewBox="0 0 40 44"><path class="shackle" d="M11 20v-7a9 9 0 0 1 18 0v7"/><rect x="5" y="19" width="30" height="22" rx="6"/><circle cx="20" cy="28" r="3.200"/><path class="slot" d="M20 29v6"/></svg></span></div>
+    <div class="vaultpic" aria-hidden="true"><span class="rays"></span><span class="shadow">${flame(30, "orange", 104)}</span><span class="padlock"><svg viewBox="0 0 40 44"><path class="shackle" d="M11 20v-7a9 9 0 0 1 18 0v7"/><rect x="5" y="19" width="30" height="22" rx="6"/><circle cx="20" cy="28" r="3.200"/><path class="slot" d="M20 29v6"/></svg></span></div>
     <p class="center" role="status" data-hint>Something is locked in here. Got a code?</p>
     <input class="codein" name="code" required maxlength="20" placeholder="YOUR CODE" aria-label="Your code" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="go"><button class="main">Unlock</button>
     ${have.length ? `<div class="foundrow"><span class="soft small">Found so far</span>${have.map((k) => `<span>${flame(30, k, 34)}<b>${flameName(k)}</b></span>`).join("")}</div>` : ""}</form>`);
   $(".codein", sheet).addEventListener("compositionend", (e) => e.target.oninput({}));
-  const lamps = $$(".lamps circle", sheet), pic = $(".vaultpic", sheet), input = $(".codein", sheet);
+  const pic = $(".vaultpic", sheet), input = $(".codein", sheet); let was = "";
   // Capital letters and numbers only, whatever the keyboard sends.
-  input.oninput = (e) => { if (e.isComposing) return; const at = input.selectionStart, caps = (t) => t.toUpperCase().replace(/[^A-Z0-9]/g, ""), next = caps(input.value); if (next !== input.value) { const to = caps(input.value.slice(0, at)).length; input.value = next; input.setSelectionRange(to, to); } pic.classList.remove("no"); const n = next.length; lamps.forEach((l, i) => l.classList.toggle("on", i < n)); pic.style.setProperty("--lit", Math.min(1, n / LAMPS)); };
+  input.oninput = (e) => { if (e.isComposing) return; const at = input.selectionStart, caps = (t) => t.toUpperCase().replace(/[^A-Z0-9]/g, ""), next = caps(input.value); if (next !== input.value) { const to = caps(input.value.slice(0, at)).length; input.value = next; input.setSelectionRange(to, to); } pic.classList.remove("no"); pic.classList.toggle("lit", !!next); if (next !== was) { was = next; $(".padlock", pic).animate?.([{ rotate: "0deg" }, { rotate: "-7deg" }, { rotate: "6deg" }, { rotate: "0deg" }], calm.matches ? 0 : 200); } };
 }
 
 // ---- The tour: a few pages about what matters most. Any page and the whole thing can be skipped ----
 const TOUR_TABS = [["ready", "Ready"], ["skin", "Skin"], ["hair", "Hair"], ["beard", "Beard"], ["top", "Clothes"], ["mood", "Mood"]];
 function surprise(text) {
   const any = (k) => { const l = Object.keys(PARTS[k]).filter((v) => !RETIRED.includes(`${k}:${v}`)); return l[Math.floor(Math.random() * l.length)]; };
-  return charText({ ...charOf(text), ...Object.fromEntries(["skin", "hair", "hairc", "mood", "top", "wear", "bg", "pattern"].map((k) => [k, any(k)])), beard: Math.random() < .3 ? any("beard") : "none" });
+  return charText({ ...charOf(text), ...Object.fromEntries(["skin", "hair", "hairc", "mood", "top", "wear", "bg", "pattern", "shape", "iris"].map((k) => [k, any(k)])), beard: Math.random() < .3 ? any("beard") : "none" });
 }
 function tour(done = () => {}) {
   const m = state.me, dial = document.documentElement.dataset.dial, join = state.event && !state.event.joined, own = !untouched(), GOAL = 30;
@@ -2404,7 +2448,7 @@ const doing = {
   theme: (b) => { store.set("theme", b.dataset.v); window.applyTheme(); for (const x of $$("[data-do=theme]", sheet)) x.setAttribute("aria-pressed", x === b); },
   pin: (b) => { const on = togglePin(Number(b.dataset.id)); buzz(20); toast(on ? "Pinned to the top" : "Unpinned"); if (on) scrollTo({ top: 0, behavior: "smooth" }); },
   log: (b) => logSheet(findC(b.dataset.id)), timer: (b) => timeIt(findC(b.dataset.id)),
-  people: (b) => peopleSheet(findC(b.dataset.id)), member: (b) => memberSheet(findC(b.dataset.id), Number(b.dataset.who)), perms: (b) => permsSheet(findC(b.dataset.id)), dial: (b) => dialSheet(findC(b.dataset.id)),
+  teams: (b) => teamSheet(findC(b.dataset.id)), people: (b) => peopleSheet(findC(b.dataset.id)), member: (b) => memberSheet(findC(b.dataset.id), Number(b.dataset.who)), perms: (b) => permsSheet(findC(b.dataset.id)), dial: (b) => dialSheet(findC(b.dataset.id)),
   code: () => vaultSheet(),
   "wear-all": (b) => attempt(b, async () => {
     for (const c of [...state.challenges, ...state.upcoming].filter((x) => x.daily && !x.shared && worn(x) !== b.dataset.v)) await api("perk", { id: c.id, kind: "flame", color: b.dataset.v });
@@ -2609,7 +2653,7 @@ document.addEventListener("change", (e) => {
 });
 
 // ---- Starting up ----
-function visit(url) { const q = new URL(url, location.origin).searchParams, id = Number(q.get("chat")); if (TABS.includes(q.get("tab"))) go(q.get("tab")); const f = id && state && person(id); if (f && isFriend(id)) chat(f); const r = state && findC(q.get("room")); if (r) view({ dataset: { do: "room", id: String(r.id) } }); if (q.has("bell") && state) view({ dataset: { do: "bell" } }); if (q.get("join")) { store.set("join", q.get("join")); openLink(); } }
+function visit(url) { const q = new URL(url, location.origin).searchParams, id = Number(q.get("chat")); if (TABS.includes(q.get("tab"))) go(q.get("tab")); if (id && state && isFriend(id)) view({ dataset: { do: "chat", id: String(id) } }); const r = state && findC(q.get("room")); if (r) view({ dataset: { do: "room", id: String(r.id) } }); if (q.has("bell") && state) view({ dataset: { do: "bell" } }); if (q.get("join")) { store.set("join", q.get("join")); openLink(); } }
 async function enter() {
   try { await refresh(); checking = false; } catch (e) {
     if (checking) { checking = false; render(); return; }
@@ -2650,9 +2694,9 @@ document.addEventListener("pointerover", (e) => { if (e.pointerType !== "mouse" 
 // An app left open keeps running old code, so look for a new version now and then and reload when nothing is in use.
 const versionOf = () => Promise.all(["/app.js", "/art.js", "/flames.js", "/people.js", "/presets.js", "/recap.js", "/timers.js", "/rules.js", "/units.js", "/secret.js", "/theme.js", "/style.css"].map((f) => fetch(f, { method: "HEAD", cache: "no-store" }).then((r) => (r.ok && r.headers.get("ETag")) || Promise.reject()))).then(String).catch(() => null);
 let running = null, looked = Date.now(), newer = false;
-versionOf().then((v) => { running = v; });
+setTimeout(() => versionOf().then((v) => { running ??= v; }), 4000); // after the app itself has loaded
 async function lookForUpdate() {
-  if (!newer && Date.now() - looked > 60000) {
+  if (!newer && Date.now() - looked > 300000) {
     looked = Date.now();
     const v = await versionOf();
     if (!running) running = v; else if (v && v !== running) newer = true;

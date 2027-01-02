@@ -93,6 +93,7 @@ const G = {
   out: `<path d="M13.500 4H5.500v16h8M10 12h10.500M17 8.500l3.500 3.500-3.500 3.500"/>`,
   bin: `<path d="M4 6.500h16M9 6.500V4h6v2.500M6 6.500l1 13.500h10l1-13.500M10 10.500v6M14 10.500v6"/>`,
   ruler: `<path d="M2.500 8h19v8h-19zM6.500 8v3.500M10.200 8v3.500M13.800 8v3.500M17.500 8v3.500"/>`,
+  scissors: `<circle cx="6" cy="6.500" r="3"/><circle cx="6" cy="17.500" r="3"/><path d="M8.600 8L20.500 18M8.600 16L20.500 6"/>`,
   shirt: `<path d="M8.500 4L3 7l2 4 2-.8V20h10v-9.800l2 .8 2-4-5.500-3q-3.500 3-7 0z"/>`,
   bulletin: `<circle cx="12" cy="12" r="1.500" fill="currentColor" stroke="none"/>`,
 };
